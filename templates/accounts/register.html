@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign Up | SewaLink{% endblock %}
+
+{% block content %}
+<div class="form-card">
+    <h1>Create your SewaLink account</h1>
+    <p class="subtitle">Choose whether you want to book help or offer handyman services.</p>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            {{ form.non_field_errors }}
+        {% endif %}
+
+        <div class="form-group">
+            <label>Account Role</label>
+            <div class="radio-group">
+                {% for radio in form.role %}
+                    {{ radio }}
+                {% endfor %}
+            </div>
+            {{ form.role.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.username.id_for_label }}">Username</label>
+            {{ form.username }}
+            {{ form.username.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.first_name.id_for_label }}">First Name</label>
+            {{ form.first_name }}
+            {{ form.first_name.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.last_name.id_for_label }}">Last Name</label>
+            {{ form.last_name }}
+            {{ form.last_name.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.email.id_for_label }}">Email</label>
+            {{ form.email }}
+            {{ form.email.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.password1.id_for_label }}">Password</label>
+            {{ form.password1 }}
+            {{ form.password1.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
+            {{ form.password2 }}
+            {{ form.password2.errors }}
+        </div>
+
+        <div id="handyman-extra-fields" class="handyman-fields is-hidden">
+            <h3>Handyman Details</h3>
+            <div class="form-group">
+                <label for="{{ form.skills.id_for_label }}">Skills</label>
+                {{ form.skills }}
+                <span class="help-text">{{ form.skills.help_text }}</span>
+                {{ form.skills.errors }}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.hourly_rate.id_for_label }}">Hourly Rate</label>
+                {{ form.hourly_rate }}
+                {{ form.hourly_rate.errors }}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.location.id_for_label }}">Location</label>
+                {{ form.location }}
+                <span class="help-text">{{ form.location.help_text }}</span>
+                {{ form.location.errors }}
+            </div>
+
+            <div class="coord-grid">
+                <div class="form-group">
+                    <label for="{{ form.latitude.id_for_label }}">Latitude (optional)</label>
+                    {{ form.latitude }}
+                    {{ form.latitude.errors }}
+                </div>
+                <div class="form-group">
+                    <label for="{{ form.longitude.id_for_label }}">Longitude (optional)</label>
+                    {{ form.longitude }}
+                    {{ form.longitude.errors }}
+                </div>
+            </div>
+            <div class="form-group" style="margin-top: -0.35rem;">
+                <button type="button" class="btn btn-secondary btn-sm" data-use-geolocation>
+                    Use My Current Location
+                </button>
+                <span id="geo-status" class="help-text"></span>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Create Account</button>
+    </form>
+
+    <p class="subtitle" style="margin-top: 1rem;">
+        Already have an account? <a href="{% url 'accounts:login' %}">Log in</a>.
+    </p>
+</div>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{% block meta_description %}SewaLink connects homeowners with trusted local handymen for plumbing, electrical, carpentry, cleaning and more.{% endblock %}">
+    <title>{% block title %}SewaLink{% endblock %}</title>
+    <script>
+        (function () {
+            try {
+                var stored = localStorage.getItem('sewalink-theme');
+                var theme = stored === 'light' || stored === 'dark'
+                    ? stored
+                    : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (error) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=75">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    {% if not handyman_dashboard and not customer_dashboard %}
+    <header class="navbar">
+        <div class="container navbar-inner">
+            <a href="{% url 'services:home' %}" class="brand" aria-label="SewaLink home">
+                <span class="brand-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                    </svg>
+                </span>
+                <span class="brand-text">SewaLink</span>
+            </a>
+
+            <button
+                type="button"
+                class="nav-toggle"
+                id="nav-toggle"
+                aria-label="Open navigation menu"
+                aria-expanded="false"
+                aria-controls="primary-nav"
+            >
+                <svg class="icon-menu" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+                <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12"></path>
+                </svg>
+            </button>
+
+            <nav class="site-nav" id="primary-nav" aria-label="Primary">
+                <div class="nav-main">
+                    {% if user.is_authenticated %}
+                        {% if user.is_handyman %}
+                            <a href="{% url 'services:home' %}#open-requests" class="nav-link{% if request.resolver_match.url_name == 'home' %} is-active{% endif %}">Open Jobs</a>
+                            <a href="{% url 'services:home' %}#my-jobs" class="nav-link">My Jobs</a>
+                            <a href="{% url 'accounts:profile' %}" class="nav-link{% if request.resolver_match.url_name == 'profile' %} is-active{% endif %}">My Profile</a>
+                        {% else %}
+                            <a href="{% url 'services:home' %}#my-requests" class="nav-link{% if request.resolver_match.url_name == 'home' %} is-active{% endif %}">Services</a>
+                            <a href="{% url 'services:create_request' %}" class="nav-link{% if request.resolver_match.url_name == 'create_request' %} is-active{% endif %}">Post a Request</a>
+                        {% endif %}
+                    {% else %}
+                        <a href="{% url 'services:home' %}" class="nav-link{% if request.resolver_match.url_name == 'home' %} is-active{% endif %}">Services</a>
+                        <a href="{% url 'services:home' %}#how-it-works" class="nav-link">How it Works</a>
+                        <a href="{% url 'services:home' %}#for-providers" class="nav-link">For Providers</a>
+                        <a href="{% url 'services:home' %}#faq" class="nav-link">FAQ</a>
+                    {% endif %}
+                </div>
+
+                <div class="nav-actions">
+                    <button
+                        type="button"
+                        class="theme-toggle"
+                        id="theme-toggle"
+                        aria-label="Switch to dark theme"
+                        aria-pressed="false"
+                        title="Switch to dark theme"
+                    >
+                        <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                        <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                        </svg>
+                        <span class="theme-toggle-label">Dark</span>
+                    </button>
+
+                    {% if user.is_authenticated %}
+                        <a href="{% url 'accounts:account' %}" class="nav-profile-link" title="Account settings" aria-label="Open profile">
+                            <span class="nav-avatar" aria-hidden="true">
+                                {% if user.profile_photo %}
+                                    <img src="{{ user.profile_photo.url }}" alt="" class="nav-avatar-img">
+                                {% else %}
+                                    <span class="nav-avatar-fallback">{{ user.first_name|default:user.username|slice:":1" }}</span>
+                                {% endif %}
+                            </span>
+                        </a>
+                        <form method="post" action="{% url 'accounts:logout' %}" class="inline-form" onsubmit="if(typeof Storage !== 'undefined'){localStorage.clear();sessionStorage.clear();}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary btn-sm">Log Out</button>
+                        </form>
+                    {% else %}
+                        <a href="{% url 'accounts:login' %}" class="nav-login">Log In</a>
+                        <a href="{% url 'signup:start' %}" class="btn nav-cta">Sign Up</a>
+                    {% endif %}
+                </div>
+            </nav>
+        </div>
+    </header>
+    {% endif %}
+
+    <main{% if handyman_dashboard or customer_dashboard %} class="hm-main-shell"{% endif %}>
+        <div class="{% if handyman_dashboard or customer_dashboard %}hm-container{% else %}container{% endif %}">
+            {% if messages %}
+                <ul class="messages{% if handyman_dashboard or customer_dashboard %} hm-flash-wrap{% endif %}">
+                    {% for message in messages %}
+                        <li class="alert alert-{{ message.tags|default:'info' }}">
+                            <span>{{ message }}</span>
+                            <button type="button" class="alert-close" aria-label="Dismiss">&times;</button>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    {% if not handyman_dashboard and not customer_dashboard %}
+    <footer>
+        <div class="container">
+            SewaLink &mdash; Connecting homeowners with trusted local handymen.
+        </div>
+    </footer>
+    {% endif %}
+
+    <script src="{% static 'js/main.js' %}?v=18"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
+
+
+
+
+
+
+

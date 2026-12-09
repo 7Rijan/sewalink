@@ -1,0 +1,97 @@
+{% extends 'accounts/signup_base.html' %}
+
+{% block signup_content %}
+<form method="post" class="signup-form" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div class="form-group">
+        <label for="{{ form.profile_photo.id_for_label }}">Profile photo <span class="label-optional">(optional)</span></label>
+        {% if existing_photo_url %}
+            <div class="signup-current-photo">
+                <img src="{{ existing_photo_url }}" alt="Current profile photo">
+                <span class="help-text">Upload a new photo to replace this one.</span>
+            </div>
+        {% endif %}
+        {{ form.profile_photo }}
+        <span class="help-text">{{ form.profile_photo.help_text }}</span>
+        {{ form.profile_photo.errors }}
+    </div>
+
+    <div class="name-grid">
+        <div class="form-group">
+            <label for="{{ form.first_name.id_for_label }}">First name</label>
+            {{ form.first_name }}
+            {{ form.first_name.errors }}
+        </div>
+        <div class="form-group">
+            <label for="{{ form.last_name.id_for_label }}">Last name</label>
+            {{ form.last_name }}
+            {{ form.last_name.errors }}
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="{{ form.email.id_for_label }}">Email address</label>
+        {{ form.email }}
+        <span class="help-text">We use this for booking updates and receipts.</span>
+        {{ form.email.errors }}
+    </div>
+
+    <div class="form-group">
+        <label for="{{ form.password1.id_for_label }}">Password</label>
+        {{ form.password1 }}
+        <span class="help-text">Use at least 8 characters.</span>
+        {{ form.password1.errors }}
+    </div>
+
+    <div class="form-group">
+        <label for="{{ form.password2.id_for_label }}">Confirm password</label>
+        {{ form.password2 }}
+        {{ form.password2.errors }}
+    </div>
+
+    {% if wizard_role == 'HANDYMAN' %}
+        <fieldset class="signup-fieldset">
+            <legend>Your skills</legend>
+            <p class="help-text skills-help">Type a skill and press Enter, or pick from suggestions.</p>
+
+            <div class="skills-picker" data-skill-picker>
+                {{ form.skills }}
+                <div class="skills-selected" data-skill-tags aria-live="polite"></div>
+                <div class="skills-entry">
+                    <input
+                        type="text"
+                        id="skill-input"
+                        class="skills-input"
+                        data-skill-input
+                        list="skill-suggestions"
+                        placeholder="e.g. Plumbing, Painting"
+                        autocomplete="off"
+                    >
+                    <button type="button" class="btn btn-secondary btn-sm" data-skill-add>Add</button>
+                </div>
+                <datalist id="skill-suggestions">
+                    {% for skill in form.skill_suggestions %}
+                        <option value="{{ skill }}"></option>
+                    {% endfor %}
+                </datalist>
+                <div class="skills-suggestions" aria-label="Skill suggestions">
+                    {% for skill in form.skill_suggestions %}
+                        <button type="button" class="skill-suggestion" data-skill-suggestion="{{ skill }}">{{ skill }}</button>
+                    {% endfor %}
+                </div>
+            </div>
+            {{ form.skills.errors }}
+        </fieldset>
+    {% endif %}
+
+    <div class="wizard-actions">
+        <a href="{{ back_url }}" class="btn btn-secondary">Back</a>
+        <button type="submit" class="btn btn-primary">Continue</button>
+    </div>
+</form>
+{% endblock %}

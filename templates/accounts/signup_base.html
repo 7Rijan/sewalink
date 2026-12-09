@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block meta_description %}Create your account as a customer or handyman. Sign up in a few steps and start booking or offering trusted local services.{% endblock %}
+
+{% block title %}{{ wizard_heading }} | SewaLink{% endblock %}
+
+{% block content %}
+<div class="signup-layout">
+    <div class="signup-hero">
+        <h1>Get started with SewaLink</h1>
+        <p class="signup-hero-lead">Book trusted local home services or offer your professional skills and grow your work in <span class="signup-hero-accent">Nepal.</span></p>
+        <ul class="signup-feature-list">
+            <li class="signup-feature-item">
+                <span class="signup-feature-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                </span>
+                <div class="signup-feature-copy">
+                    <strong>Verified professionals</strong>
+                    <span>Background-checked and trusted</span>
+                </div>
+            </li>
+            <li class="signup-feature-item">
+                <span class="signup-feature-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                </span>
+                <div class="signup-feature-copy">
+                    <strong>Clear pricing</strong>
+                    <span>Upfront quotes, no hidden fees</span>
+                </div>
+            </li>
+            <li class="signup-feature-item">
+                <span class="signup-feature-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+                </span>
+                <div class="signup-feature-copy">
+                    <strong>Support when you need it</strong>
+                    <span>We're here to help you</span>
+                </div>
+            </li>
+        </ul>
+    </div>
+
+    <div class="signup-form-panel">
+        <div class="signup-card">
+            <header class="signup-head">
+                <h1 class="signup-head-title">{{ wizard_heading }}</h1>
+                <p class="signup-head-sub">Step <span data-step-number>{{ current_step }}</span> of <span data-step-total>{{ total_steps }}</span></p>
+            </header>
+
+            <div
+                class="signup-progress-wrap"
+                data-signup-progress
+                data-role="{{ wizard_role }}"
+                data-total-customer="4"
+                data-total-handyman="5"
+            >
+                <ol class="signup-progress" data-role="{{ wizard_role }}" aria-label="Signup progress">
+                    {% for step in steps %}
+                        <li
+                            class="signup-progress-step is-{{ step.state }}"
+                            {% if step.role %}data-step-role="{{ step.role }}"{% endif %}
+                            {% if step.state == 'current' %}aria-current="step"{% endif %}
+                        >
+                            <span class="signup-progress-label">{{ step.label }}</span>
+                        </li>
+                    {% endfor %}
+                </ol>
+            </div>
+
+            {% block signup_content %}{% endblock %}
+
+            <div class="signup-card-divider" aria-hidden="true"><span>or</span></div>
+
+            <p class="signup-footnote">
+                Already have an account? <a href="{% url 'accounts:login' %}">Log in</a>
+            </p>
+
+            <p class="signup-secure-line">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                <span>Secure signup. Your information is safe with us.</span>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

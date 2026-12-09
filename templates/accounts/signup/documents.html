@@ -1,0 +1,42 @@
+{% extends 'accounts/signup_base.html' %}
+
+{% block signup_content %}
+<form method="post" class="signup-form" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {% if stored_documents %}
+        <div class="signup-upload-summary">
+            <p class="signup-upload-title">Already uploaded</p>
+            <ul class="signup-file-list">
+                {% for document in stored_documents %}
+                    <li>
+                        <a href="{{ document.url }}" target="_blank" rel="noopener">{{ document.name }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="help-text">Uploading new files replaces this selection.</p>
+        </div>
+    {% endif %}
+
+    <div class="form-group">
+        <label for="{{ form.documents.id_for_label }}">Documents</label>
+        {{ form.documents }}
+        <span class="help-text">{{ form.documents.help_text }}</span>
+        {{ form.documents.errors }}
+    </div>
+
+    <div class="signup-note">
+        <strong>Why we ask:</strong> an ID or trade certificate helps customers trust your profile.
+        You can update these later from your account.
+    </div>
+
+    <div class="wizard-actions">
+        <a href="{{ back_url }}" class="btn btn-secondary">Back</a>
+        <button type="submit" class="btn btn-primary">Continue</button>
+    </div>
+</form>
+{% endblock %}

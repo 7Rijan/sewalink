@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ service_request.title }} | SewaLink{% endblock %}
+
+{% block extra_head %}
+    {% if request_coords %}
+        <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+            crossorigin=""
+        >
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ service_request.title }}</h1>
+        <p class="subtitle">
+            Requested by {{ service_request.customer.get_full_name|default:service_request.customer.username }}
+            &middot; Posted {{ service_request.created_at|date:"M j, Y" }}
+        </p>
+    </div>
+    <a href="{% url 'services:home' %}" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+<div class="detail-card">
+    <div class="card-top" style="margin-bottom: 0.75rem;">
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <span class="badge badge-{{ service_request.status|lower }}">{{ service_request.get_status_display }}</span>
+            {% if service_request.skill_type %}
+                <span class="badge" style="background: var(--surface-muted); color: var(--text);">
+                    {{ service_request.skill_type }}
+                </span>
+            {% endif %}
+            {% if distance_km is not None %}
+                <span class="distance-pill">{{ distance_km }} km from you</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <p style="margin: 0 0 1rem;">{{ service_request.description }}</p>
+
+    <ul class="meta-list" style="margin-bottom: 1.25rem;">
+        <li><strong>Location:</strong> {{ service_request.location_text }}</li>
+        {% if service_request.latitude is not None and service_request.longitude is not None %}
+            <li><strong>Coordinates:</strong> {{ service_request.latitude }}, {{ service_request.longitude }}</li>
+        {% endif %}
+        <li><strong>Preferred Date:</strong> {{ service_request.preferred_date }}</li>
+        {% if service_request.assigned_handyman %}
+            <li>
+                <strong>Assigned Handyman:</strong>
+                {{ service_request.assigned_handyman.user.get_full_name|default:service_request.assigned_handyman.user.username }}
+                (${{ service_request.assigned_handyman.hourly_rate }}/hr)
+            </li>
+            {% if service_request.assigned_handyman.skills %}
+                <li><strong>Handyman Skills:</strong> {{ service_request.assigned_handyman.skills }}</li>
+            {% endif %}
+        {% endif %}
+    </ul>
+
+    <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+        {% if user.is_handyman and service_request.status == 'OPEN' %}
+            <div style="margin-bottom:0.5rem; padding:0.75rem; background:var(--surface-muted); border-radius:6px; border:1px solid var(--surface-border);">
+                <p style="margin:0 0 0.25rem; font-size:0.85rem; color:var(--text-muted);">Customer's expected budget</p>
+                <p style="margin:0; font-size:1.1rem; font-weight:600;">{{ service_request.initial_price }}</p>
+            </div>
+            <form method="post" action="{% url 'services:place_bid' service_request.pk %}" class="inline-form bid-form" style="display:flex; gap:0.4rem; align-items:center;">
+                {% csrf_token %}
+                <input type="number" name="price" step="0.01" min="0" placeholder="Your bid price" class="form-input bid-price" required>
+                <input type="text" name="message" placeholder="Message (optional)" class="form-input bid-msg">
+                <button type="submit" class="btn btn-primary">Place Bid</button>
+            </form>
+        {% elif user.is_handyman and service_request.status == 'ASSIGNED' and service_request.assigned_handyman.user_id == user.id %}
+            {% for bid in service_request.bids.all %}
+                {% if bid.handyman.user_id == user.id and bid.status == 'COUNTERED' %}
+                    <div class="bid-card" style="border:1px solid var(--surface-muted); padding:0.75rem; margin-top:0.5rem; border-radius:6px;">
+                        <p><strong>Customer countered:</strong> {{ bid.counter_price }} &middot; {{ bid.counter_message }}</p>
+                        <form method="post" action="{% url 'services:accept_counter_offer' bid.pk %}" class="inline-form" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-success btn-sm">Accept Counter</button>
+                        </form>
+                        <form method="post" action="{% url 'services:reject_counter_offer' bid.pk %}" class="inline-form" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary btn-sm">Reject Counter</button>
+                        </form>
+                        <form method="post" action="{% url 'services:withdraw_bid' bid.pk %}" class="inline-form" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary btn-sm">Withdraw</button>
+                        </form>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+
+        {% if service_request.status == 'OPEN' and service_request.bids.exists %}
+            <div style="margin-top:0.75rem; border-top:1px solid var(--surface-muted); padding-top:0.75rem;">
+                <h4 style="margin:0 0 0.5rem; font-size:0.95rem;">Bids</h4>
+                {% for bid in service_request.bids.all %}
+                    {% if bid.status in 'PENDING,COUNTERED' %}
+                        <div class="bid-card" style="border:1px solid var(--surface-muted); padding:0.75rem; margin-bottom:0.5rem; border-radius:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <div>
+                                <p style="margin:0;"><strong>{{ bid.handyman.user.get_full_name|default:bid.handyman.user.username }}</strong> &middot; {{ bid.active_price }}</p>
+                                {% if bid.message %}<p style="margin:0; font-size:0.85rem; color:var(--text-muted);">{{ bid.message }}</p>{% endif %}
+                                {% if bid.counter_from_customer %}
+                                    <p style="margin:0; font-size:0.85rem; color:var(--text-muted);"><strong>Your counter:</strong> {{ bid.counter_price }}</p>
+                                {% endif %}
+                            </div>
+                            <div style="display:flex; gap:0.3rem;">
+                                {% if user == service_request.customer %}
+                                    {% if bid.status == 'PENDING' %}
+                                        <form method="post" action="{% url 'services:counter_offer_bid' bid.pk %}" class="inline-form" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="number" name="counter_price" step="0.01" min="0" placeholder="Counter price" class="form-input" style="width:110px;">
+                                            <button type="submit" class="btn btn-secondary btn-sm">Counter</button>
+                                        </form>
+                                        <form method="post" action="{% url 'services:accept_bid' bid.pk %}" class="inline-form" style="display:inline;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-success btn-sm">Accept</button>
+                                        </form>
+                                        <form method="post" action="{% url 'services:reject_bid' bid.pk %}" class="inline-form" style="display:inline;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-secondary btn-sm">Reject</button>
+                                        </form>
+                                    {% elif bid.status == 'COUNTERED' %}
+                                        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">Awaiting handyman response...</p>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if service_request.status == 'ASSIGNED' %}
+            {% if service_request.customer_id == user.id or service_request.assigned_handyman.user_id == user.id %}
+                {% if user == service_request.customer and not has_successful_payment %}
+                    <a href="{% url 'services:payment_initiate' service_request.pk %}" class="btn btn-primary">Pay Now</a>
+                {% endif %}
+                <form method="post" action="{% url 'services:complete_request' service_request.pk %}" class="inline-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-secondary">Mark Completed</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>
+
+<section class="map-card">    <h2>Request Location Map</h2>
+    {% if request_coords %}
+        <div id="request-map" class="map-box"></div>
+        {{ request_coords|json_script:"request-coords-data" }}
+    {% else %}
+        <div class="empty-state">
+            No latitude/longitude coordinates were provided for this request.
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+    {% if request_coords %}
+        <script
+            src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            crossorigin=""
+        ></script>
+    {% endif %}
+{% endblock %}

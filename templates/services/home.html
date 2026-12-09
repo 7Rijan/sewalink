@@ -1,0 +1,609 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Home | SewaLink{% endblock %}
+
+{% block extra_head %}
+    {% if user.is_authenticated and user.is_handyman %}
+        <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+            crossorigin=""
+        >
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+{% if user.is_authenticated and user.is_handyman %}
+    {% include 'accounts/_handyman_shell_start.html' %}
+
+    <section class="hm-greeting">
+        <h1 class="hm-greeting-title">
+            <span id="hm-greeting-prefix">Good morning</span>, {{ user.first_name|default:user.username }}! <span aria-hidden="true">&#x1F44B;</span>
+        </h1>
+        <p class="hm-greeting-sub">
+            You have {{ active_jobs_count }} job{{ active_jobs_count|pluralize }} scheduled for today.
+        </p>
+    </section>
+
+    <section class="hm-section" id="available-jobs" aria-labelledby="available-jobs-heading">
+        <div class="hm-section-head">
+            <h2 id="available-jobs-heading">Available Jobs</h2>
+            <a href="#available-jobs" class="hm-view-all">
+                <span>View all</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </a>
+        </div>
+
+        {% if open_requests %}
+            <div class="hm-job-list">
+                {% for req in open_requests %}
+                    <a href="{% url 'services:request_detail' req.pk %}" class="hm-job-row">
+                        <div class="hm-job-left">
+                            <span class="hm-job-icon" aria-hidden="true">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                                </svg>
+                            </span>
+                            <div class="hm-job-info">
+                                <h3 class="hm-job-title">{{ req.title }}</h3>
+                                <p class="hm-job-location">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                        <circle cx="12" cy="10" r="3"></circle>
+                                    </svg>
+                                    <span>{{ req.location_text }}</span>
+                                    {% if req.distance_km is not None %}
+                                        <span class="hm-job-distance">&middot; {{ req.distance_km }} km</span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="hm-job-right">
+                            <span class="hm-available-badge">Available</span>
+                            <span class="hm-job-price">
+                                {% if req.initial_price %}
+                                    Rs. {{ req.initial_price|floatformat:0 }}
+                                {% else %}
+                                    Quote
+                                {% endif %}
+                            </span>
+                            <svg class="hm-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                {% if skill_filter %}
+                    No open requests matched skill "{{ skill_filter }}".
+                {% else %}
+                    No open service requests at the moment. Check back shortly!
+                {% endif %}
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="hm-section" id="accepted-jobs" aria-labelledby="accepted-jobs-heading">
+        <div class="hm-section-head">
+            <h2 id="accepted-jobs-heading">Accepted Jobs</h2>
+            <a href="#accepted-jobs" class="hm-view-all">
+                <span>View all</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </a>
+        </div>
+
+        {% if accepted_jobs %}
+            <div class="hm-job-list">
+                {% for job in accepted_jobs %}
+                    <a href="{% url 'services:request_detail' job.pk %}" class="hm-job-row">
+                        <div class="hm-job-left">
+                            <span class="hm-accepted-time">{{ job.preferred_date|date:"M d" }}</span>
+                            <div class="hm-job-info">
+                                <h3 class="hm-job-title">{{ job.title }}</h3>
+                                <p class="hm-job-location">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                        <circle cx="12" cy="10" r="3"></circle>
+                                    </svg>
+                                    <span>{{ job.location_text }}</span>
+                                </p>
+                            </div>
+                        </div>
+                        <div class="hm-job-right">
+                            <span class="hm-job-price">
+                                {% if job.initial_price %}
+                                    Rs. {{ job.initial_price|floatformat:0 }}
+                                {% else %}
+                                    {{ job.get_status_display }}
+                                {% endif %}
+                            </span>
+                            <svg class="hm-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                You haven't accepted any requests yet.
+            </div>
+        {% endif %}
+    </section>
+
+    {% include 'accounts/_handyman_shell_end.html' %}
+
+{% elif user.is_authenticated and user.is_customer %}
+    {% include 'accounts/_customer_shell_start.html' %}
+
+    <section class="ch-greeting-row">
+        <div>
+            <h1 class="hm-greeting-title">
+                <span id="hm-greeting-prefix">Good morning</span>, {{ user.first_name|default:user.username }}! <span aria-hidden="true">&#x1F44B;</span>
+            </h1>
+            <p class="hm-greeting-sub">What can we help you with today?</p>
+        </div>
+        <a href="{% url 'services:create_request' %}" class="btn cr-submit-btn ch-cta-btn">Post a Request</a>
+    </section>
+
+    <section class="hm-section" aria-labelledby="popular-services-heading">
+        <div class="hm-section-head">
+            <h2 id="popular-services-heading">Popular Services</h2>
+            <a href="{% url 'services:create_request' %}" class="hm-view-all">View all</a>
+        </div>
+
+        <div class="ch-services-row">
+            <a href="{% url 'services:create_request' %}?skill_type=Plumbing" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-plumbing" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Plumbing</span>
+            </a>
+
+            <a href="{% url 'services:create_request' %}?skill_type=Electrical" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-electrical" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Electrical</span>
+            </a>
+
+            <a href="{% url 'services:create_request' %}?skill_type=Carpentry" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-carpentry" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"></path>
+                        <path d="M17.64 15 22 10.64"></path>
+                        <path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"></path>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Carpentry</span>
+            </a>
+
+            <a href="{% url 'services:create_request' %}?skill_type=Painting" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-painting" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="14" height="6" rx="2"></rect>
+                        <path d="M17 6h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-7v7"></path>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Painting</span>
+            </a>
+
+            <a href="{% url 'services:create_request' %}?skill_type=Cleaning" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-cleaning" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Cleaning</span>
+            </a>
+
+            <a href="{% url 'services:create_request' %}?skill_type=Appliance+Repair" class="ch-service-card">
+                <span class="ch-service-icon ch-icon-appliance" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                </span>
+                <span class="ch-service-name">Appliance Repair</span>
+            </a>
+        </div>
+    </section>
+
+    <section class="hm-section" aria-labelledby="how-it-works-heading">
+        <div class="hm-section-head">
+            <h2 id="how-it-works-heading">How it works</h2>
+        </div>
+
+        <div class="ch-steps-card">
+            <div class="ch-step">
+                <span class="ch-step-num">1</span>
+                <span class="ch-step-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                    </svg>
+                </span>
+                <div>
+                    <h3 class="ch-step-title">Post a Request</h3>
+                    <p class="ch-step-desc">Tell us what you need help with</p>
+                </div>
+            </div>
+
+            <span class="ch-step-arrow" aria-hidden="true">&rarr;</span>
+
+            <div class="ch-step">
+                <span class="ch-step-num">2</span>
+                <span class="ch-step-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                </span>
+                <div>
+                    <h3 class="ch-step-title">Get Responses</h3>
+                    <p class="ch-step-desc">Receive quotes from nearby pros</p>
+                </div>
+            </div>
+
+            <span class="ch-step-arrow" aria-hidden="true">&rarr;</span>
+
+            <div class="ch-step">
+                <span class="ch-step-num">3</span>
+                <span class="ch-step-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                </span>
+                <div>
+                    <h3 class="ch-step-title">Hire &amp; Relax</h3>
+                    <p class="ch-step-desc">Choose the best and get it done</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="hm-section" id="my-requests" aria-labelledby="recent-requests-heading">
+        <div class="hm-section-head">
+            <h2 id="recent-requests-heading">Recent Requests</h2>
+            <a href="#my-requests" class="hm-view-all">View all</a>
+        </div>
+
+        {% if my_requests %}
+            <div class="hm-job-list">
+                {% for req in my_requests %}
+                    <a href="{% url 'services:request_detail' req.pk %}" class="hm-job-row">
+                        <div class="hm-job-left">
+                            <span class="hm-job-icon" aria-hidden="true">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                                </svg>
+                            </span>
+                            <div class="hm-job-info">
+                                <h3 class="hm-job-title">{{ req.title }}</h3>
+                                <p class="hm-job-location">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                        <circle cx="12" cy="10" r="3"></circle>
+                                    </svg>
+                                    <span>{{ req.location_text }}</span>
+                                </p>
+                            </div>
+                        </div>
+                        <div class="hm-job-right">
+                            <span class="badge badge-{{ req.status|lower }}">{{ req.get_status_display }}</span>
+                            <span class="ch-req-date">{{ req.preferred_date|date:"M j, Y" }}</span>
+                            <svg class="hm-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                You haven't posted any service requests yet. Click "Post a Request" to get started!
+            </div>
+        {% endif %}
+    </section>
+
+    {% include 'accounts/_customer_shell_end.html' %}
+
+{% else %}
+
+    <section class="ss-hero" aria-labelledby="ss-hero-title">
+        <div class="ss-hero-inner">
+            <div class="ss-hero-copy">
+                <p class="ss-eyebrow">Trusted home services in Kathmandu Valley</p>
+                <h1 id="ss-hero-title">Home services,<br><span class="ss-accent">at your fingertips.</span></h1>
+                <p class="ss-hero-lead">Find verified plumbers, electricians, carpenters, cleaners and more. Post a request, compare the right help, and get the job done with SewaLink.</p>
+
+                <form class="ss-search" action="{% url 'services:create_request' %}" method="get" role="search" aria-label="Search service">
+                    <label class="sr-only" for="ss-service-search">What service do you need?</label>
+                    <span class="ss-search-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                    </span>
+                    <input id="ss-service-search" name="skill_type" type="text" placeholder="What do you need help with?" class="ss-search-input">
+                    <button type="submit" class="btn btn-primary ss-search-btn">Find Service</button>
+                </form>
+
+                <div class="ss-hero-suggestions" aria-label="Popular searches">
+                    <span>Try:</span>
+                    <a href="{% url 'services:create_request' %}?skill_type=Plumbing">Leaking tap</a>
+                    <a href="{% url 'services:create_request' %}?skill_type=Electrical">Power tripping</a>
+                    <a href="{% url 'services:create_request' %}?skill_type=Cleaning">Deep cleaning</a>
+                </div>
+
+                <div class="ss-stats">
+                    <div class="ss-stat">
+                        <strong>Trusted</strong>
+                        <span>local professionals</span>
+                    </div>
+                    <div class="ss-stat">
+                        <strong>Easy</strong>
+                        <span>request &amp; booking</span>
+                    </div>
+                    <div class="ss-stat">
+                        <strong>Nearby</strong>
+                        <span>Kathmandu Valley</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ss-hero-visual" aria-hidden="true">
+                <img src="{% static 'images/hero-big.png' %}" alt="Service professionals at work" class="ss-hero-big-image">
+            </div>
+        </div>
+    </section>
+
+    {% if user.is_authenticated and user.is_customer %}
+    <section class="ss-my-requests" aria-labelledby="my-requests-title" id="my-requests">
+        <div class="ss-section-head">
+            <div>
+                <p class="ss-eyebrow">Your account</p>
+                <h2 id="my-requests-title">My pending tasks</h2>
+            </div>
+            <a href="{% url 'services:create_request' %}" class="btn btn-primary btn-sm">+ Post a Request</a>
+        </div>
+        {% if pending_requests %}
+            <div class="ss-request-list">
+                {% for req in pending_requests %}
+                    <a href="{% url 'services:request_detail' req.pk %}" class="ss-request-item">
+                        <div>
+                            <p class="ss-request-title">{{ req.title }}</p>
+                            <p class="ss-request-meta">{{ req.location_text }} &middot; {{ req.preferred_date }}</p>
+                        </div>
+                        <span class="badge badge-{{ req.status|lower }}">{{ req.get_status_display }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="ss-empty-inline">
+                <p class="ss-empty-title">No Pending Tasks</p>
+                <p class="ss-empty-text">You don't have any pending task. Post a request and get matched with a local professional.</p>
+            </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="ss-section" aria-labelledby="categories-title">
+        <div class="ss-section-head">
+            <div>
+                <p class="ss-eyebrow">Browse by category</p>
+                <h2 id="categories-title">What do you need help with?</h2>
+            </div>
+            <a href="{% url 'services:create_request' %}" class="btn btn-sm ss-see-all">See all <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="ss-category-grid">
+            {% for category in service_categories %}
+                <a href="{% url 'services:create_request' %}?skill_type={{ category.slug|urlencode }}" class="ss-category-card">
+                    <span class="ss-category-icon" aria-hidden="true">
+                        {% if category.icon == 'plumbing' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+                        {% elif category.icon == 'electrical' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
+                        {% elif category.icon == 'carpentry' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6L20 10z"></path><path d="m3 21 3-3"></path><path d="m13 7 4 4"></path></svg>
+                        {% elif category.icon == 'painting' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 11 7-7"></path><path d="M20 4 14 4 14 10"></path><path d="M3 21h6l8-8-6-6-8 8v6Z"></path></svg>
+                        {% elif category.icon == 'cleaning' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 3 0 1 13h10l1-13h3"></path><path d="M9 6V4h6v2"></path><path d="M10 11v5"></path><path d="M14 11v5"></path></svg>
+                        {% elif category.icon == 'ac' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20"></path><path d="M12 2v20"></path><path d="m4.9 4.9 14.2 14.2"></path><path d="m19.1 4.9-14.2 14.2"></path></svg>
+                        {% elif category.icon == 'computer' %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8"></path><path d="M12 17v4"></path></svg>
+                        {% else %}
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .3 1.7 1.7 0 0 0-.82 1.46V21a2 2 0 0 1-4 0v-.09A1.7 1.7 0 0 0 8.11 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.75 15a1.7 1.7 0 0 0-.3-1 1.7 1.7 0 0 0-1.45-.82H2a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 3.6 8.11a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8 3.75a1.7 1.7 0 0 0 1-.3 1.7 1.7 0 0 0 .82-1.45V2a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.49 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 8a1.7 1.7 0 0 0 .3 1 1.7 1.7 0 0 0 1.46.82H22a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"></path></svg>
+                        {% endif %}
+                    </span>
+                    <span class="ss-category-name">{{ category.name }}</span>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="ss-section" aria-labelledby="featured-title">
+        <div class="ss-section-head">
+            <div>
+                <p class="ss-eyebrow">Popular services</p>
+                <h2 id="featured-title">Services people book most</h2>
+                <p class="ss-section-sub">Common home fixes and maintenance jobs, ready when you need them.</p>
+            </div>
+            <a href="{% url 'services:create_request' %}" class="btn btn-sm ss-see-all">See all <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="ss-feature-grid">
+            {% for service in featured_services %}
+                <a href="{% url 'services:create_request' %}?skill_type={{ service.category|urlencode }}" class="ss-feature-card">
+                    {% if forloop.first %}
+                    <img src="{% static 'images/tap-repair.png' %}" alt="Plumber fixing a tap" class="ss-feature-image">
+                    {% elif forloop.counter == 2 %}
+                    <img src="{% static 'images/electrical-inspection.png' %}" alt="Electrician inspecting electrical panel" class="ss-feature-image">
+                    {% elif forloop.counter == 3 %}
+                    <img src="{% static 'images/furniture-repair.png' %}" alt="Carpenter repairing furniture" class="ss-feature-image">
+                    {% elif forloop.counter == 4 %}
+                    <img src="{% static 'images/computer-repair.png' %}" alt="Technician repairing computer" class="ss-feature-image">
+                    {% else %}
+                    <div class="ss-feature-icon" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+                    </div>
+                    {% endif %}
+                    <p class="ss-feature-cat">{{ service.category }}</p>
+                    <h3>{{ service.name }}</h3>
+                    <p class="ss-feature-meta">{{ service.meta }}</p>
+                    <div class="ss-feature-bottom">
+                        <span class="ss-feature-price">{{ service.price }}</span>
+                        <span class="ss-feature-cta">Book now</span>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="ss-section ss-how" id="how-it-works" aria-labelledby="how-it-works-title">
+        <div class="ss-section-head ss-section-head-center">
+            <p class="ss-eyebrow">How it works</p>
+            <h2 id="how-it-works-title">Book a pro in a few simple steps</h2>
+            <p class="ss-section-sub">A simple flow inspired by modern service marketplaces, built for SewaLink.</p>
+        </div>
+        <div class="ss-steps">
+            <article class="ss-step">
+                <div class="ss-step-num">1</div>
+                <h3>Choose a service</h3>
+                <p>Pick the category or tell us the problem you need fixed.</p>
+            </article>
+            <article class="ss-step">
+                <div class="ss-step-num">2</div>
+                <h3>Post your request</h3>
+                <p>Add details, location, and your preferred date in minutes.</p>
+            </article>
+            <article class="ss-step">
+                <div class="ss-step-num">3</div>
+                <h3>Get a local professional</h3>
+                <p>A nearby handyman can review and accept the right job.</p>
+            </article>
+            <article class="ss-step">
+                <div class="ss-step-num">4</div>
+                <h3>Track it to completion</h3>
+                <p>See request status from posted to assigned to completed.</p>
+            </article>
+        </div>
+    </section>
+
+    <section class="ss-section ss-provider-band" id="for-providers" aria-labelledby="providers-title">
+        <div class="ss-provider-inner">
+            <div>
+                <p class="ss-eyebrow">For providers</p>
+                <h2 id="providers-title">Are you a skilled handyman?</h2>
+                <p class="ss-section-sub">Join SewaLink to find nearby jobs, showcase your skills, and connect with customers who need real help.</p>
+                <ul class="ss-provider-points">
+                    <li><span class="ss-check">&#10003;</span>See open requests near your area</li>
+                    <li><span class="ss-check">&#10003;</span>Accept jobs that match your skills</li>
+                    <li><span class="ss-check">&#10003;</span>Build trust with a clear profile</li>
+                </ul>
+                <div class="ss-provider-actions">
+                    <a href="{% url 'signup:start' %}?role=HANDYMAN" class="btn btn-primary">Become a Provider</a>
+                    <a href="{% url 'services:home' %}#how-it-works" class="btn btn-secondary">How it works</a>
+                </div>
+            </div>
+            <div class="ss-provider-aside" aria-hidden="true">
+                <div class="ss-provider-stat"><strong>Local jobs</strong><span>Work near your saved location</span></div>
+                <div class="ss-provider-stat"><strong>Clear requests</strong><span>See problem, date and location</span></div>
+                <div class="ss-provider-stat"><strong>Simple flow</strong><span>Accept, complete, move to next</span></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="ss-section ss-trust" aria-label="Why choose SewaLink">
+        <div class="ss-trust-grid">
+            <div class="ss-trust-item">
+                <div class="ss-trust-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 20 6v6c0 5-3.5 7.5-8 10-4.5-2.5-8-5-8-10V6l8-4Z"></path><path d="m9 12 2 2 4-5"></path></svg>
+                </div>
+                <h3>Verified profiles</h3>
+                <p>Providers sign up with real details and skill information.</p>
+            </div>
+            <div class="ss-trust-item">
+                <div class="ss-trust-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                </div>
+                <h3>Local & relevant</h3>
+                <p>Built for everyday home service needs around Kathmandu Valley.</p>
+            </div>
+            <div class="ss-trust-item">
+                <div class="ss-trust-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
+                </div>
+                <h3>Simple booking</h3>
+                <p>Post a request quickly without complicated steps.</p>
+            </div>
+            <div class="ss-trust-item">
+                <div class="ss-trust-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                </div>
+                <h3>Direct connection</h3>
+                <p>Customers and handymen connect through one clear workflow.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="ss-faq" id="faq" aria-labelledby="faq-title">
+        <div class="ss-faq-inner">
+            <div class="ss-section-head ss-section-head-center">
+                <p class="ss-eyebrow">FAQ</p>
+                <h2 id="faq-title">Questions, answered.</h2>
+            </div>
+            <div class="ss-faq-list">
+                <details class="ss-faq-item">
+                    <summary>How do I book a service?</summary>
+                    <p>Choose a category or use the search box, then post your request with location and preferred date. A handyman can accept it from there.</p>
+                </details>
+                <details class="ss-faq-item">
+                    <summary>Which areas do you cover?</summary>
+                    <p>SewaLink is currently focused on Kathmandu, Lalitpur, and Bhaktapur.</p>
+                </details>
+                <details class="ss-faq-item">
+                    <summary>How do handymen find jobs?</summary>
+                    <p>Handymen see open requests on their dashboard, can filter by skill/problem, and accept requests that fit them.</p>
+                </details>
+                <details class="ss-faq-item">
+                    <summary>Do I need an account?</summary>
+                    <p>Yes. Customers create an account to post and track requests. Handymen create a provider account to view and accept jobs.</p>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <section class="ss-cta">
+        <div class="ss-cta-inner">
+            <div>
+                <h2>Ready to get it fixed?</h2>
+                <p>Post a service request and connect with a trusted local professional.</p>
+            </div>
+            <a href="{% url 'services:create_request' %}" class="btn btn-primary">Post a Request</a>
+        </div>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+    {% if user.is_authenticated and user.is_handyman %}
+        <script
+            src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            crossorigin=""
+        ></script>
+    {% endif %}
+{% endblock %}

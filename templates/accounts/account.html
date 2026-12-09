@@ -1,0 +1,341 @@
+﻿{% extends 'base.html' %}
+
+{% block title %}{% if not user.is_handyman %}My Profile{% else %}Account Settings{% endif %} | SewaLink{% endblock %}
+
+{% block content %}
+{% if not user.is_handyman %}
+{% include 'accounts/_customer_shell_start.html' %}
+
+<section class="cp-header-row">
+    <div>
+        <h1 class="hp-title">My Profile</h1>
+        <p class="hp-subtitle">Manage your account and personal information.</p>
+    </div>
+    <button type="button" class="hp-btn-outline" data-toggle-customer-edit aria-expanded="{% if form.errors %}true{% else %}false{% endif %}" aria-controls="cp-edit-panel">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span>Edit Profile</span>
+    </button>
+</section>
+
+<section class="hp-card cp-info-card" aria-labelledby="cp-personal-heading">
+    <div class="cp-card-head">
+        <span class="cp-head-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+        </span>
+        <h2 id="cp-personal-heading">Personal Information</h2>
+    </div>
+
+    <div class="cp-rows">
+        <div class="cp-row">
+            <div class="cp-row-left">
+                <span class="cp-row-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                </span>
+                <span class="cp-row-label">Full Name</span>
+                <span class="cp-row-value">{{ user.get_full_name|default:user.username }}</span>
+            </div>
+        </div>
+
+        <div class="cp-row">
+            <div class="cp-row-left">
+                <span class="cp-row-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                    </svg>
+                </span>
+                <span class="cp-row-label">Phone Number</span>
+                <span class="cp-row-value">{{ user.mobile_number|default:"Not set" }}</span>
+            </div>
+        </div>
+
+        <div class="cp-row">
+            <div class="cp-row-left">
+                <span class="cp-row-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                        <polyline points="22,6 12,13 2,6"></polyline>
+                    </svg>
+                </span>
+                <span class="cp-row-label">Email Address</span>
+                <span class="cp-row-value">{{ user.email|default:"Not set" }}</span>
+            </div>
+            {% if user.email %}
+                <span class="hp-verified-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="9 12 11 14 15 10"></polyline>
+                    </svg>
+                    <span>Verified</span>
+                </span>
+            {% endif %}
+        </div>
+
+        <div class="cp-row">
+            <div class="cp-row-left">
+                <span class="cp-row-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                </span>
+                <span class="cp-row-label">Password</span>
+                <span class="cp-row-value cp-password-dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>
+            </div>
+            <button type="button" class="hp-btn-outline hp-btn-sm" id="cp-password-btn" title="Password change">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>Change Password</span>
+            </button>
+        </div>
+
+        <div class="cp-row">
+            <div class="cp-row-left">
+                <span class="cp-row-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                        <circle cx="12" cy="10" r="3"></circle>
+                    </svg>
+                </span>
+                <span class="cp-row-label">Location</span>
+                <span class="cp-row-value">{{ user.address_text|default:"Not set" }}</span>
+            </div>
+        </div>
+    </div>
+
+    <p class="cp-password-note" id="cp-password-note" role="status" aria-live="polite" hidden>
+        Password reset &amp; change is coming soon. Please contact support if you need immediate help.
+    </p>
+
+    <div id="cp-edit-panel" class="hp-edit-panel" {% if not form.errors %}hidden{% endif %}>
+        <form method="post" enctype="multipart/form-data" novalidate class="account-settings-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-error">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="form-group">
+                <label for="{{ form.profile_photo.id_for_label }}">Profile photo</label>
+                {{ form.profile_photo }}
+                {{ form.profile_photo.errors }}
+            </div>
+
+            <div class="name-grid">
+                <div class="form-group">
+                    <label for="{{ form.first_name.id_for_label }}">First name</label>
+                    {{ form.first_name }}
+                    {{ form.first_name.errors }}
+                </div>
+                <div class="form-group">
+                    <label for="{{ form.last_name.id_for_label }}">Last name</label>
+                    {{ form.last_name }}
+                    {{ form.last_name.errors }}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.email.id_for_label }}">Email address</label>
+                {{ form.email }}
+                {{ form.email.errors }}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.mobile_number.id_for_label }}">Mobile number</label>
+                {{ form.mobile_number }}
+                {{ form.mobile_number.errors }}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.address_text.id_for_label }}">Location</label>
+                {{ form.address_text }}
+                {{ form.address_text.errors }}
+            </div>
+
+            <div class="hp-edit-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-toggle-customer-edit>Cancel</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+<section class="hp-card cp-help-card" aria-label="Customer support">
+    <div class="cp-help-left">
+        <span class="cp-help-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+            </svg>
+        </span>
+        <div>
+            <h2 class="cp-help-title">Need help?</h2>
+            <p class="cp-help-sub">We're here to help you with any questions.</p>
+        </div>
+    </div>
+    <a href="{% url 'services:home' %}#my-requests" class="cp-support-btn">Contact Support</a>
+</section>
+
+{% include 'accounts/_customer_shell_end.html' %}
+{% else %}
+<div class="form-card account-card">
+    <form method="post" enctype="multipart/form-data" novalidate class="account-settings-form">
+        {% csrf_token %}
+
+        <div class="account-header">
+            <div class="account-header-main">
+                <button
+                    type="button"
+                    class="account-avatar-button"
+                    data-photo-open
+                    aria-label="View or change profile photo"
+                    title="View or change profile photo"
+                >
+                    {% if user.profile_photo %}
+                        <img
+                            src="{{ user.profile_photo.url }}"
+                            alt="Profile photo"
+                            class="account-avatar"
+                            data-photo-preview="id_profile_photo"
+                        >
+                    {% else %}
+                        <span class="account-avatar account-avatar-empty" data-photo-empty aria-hidden="true">
+                            {{ user.first_name|first|default:user.username|first }}
+                        </span>
+                        <img src="" alt="Profile photo preview" class="account-avatar" data-photo-preview="id_profile_photo" hidden>
+                    {% endif %}
+                </button>
+                <div>
+                    <p class="account-eyebrow">Account settings</p>
+                    <h1>{{ user.get_full_name|default:user.username }}</h1>
+                    <p class="subtitle">{{ user.get_role_display }} account{% if user.mobile_number %} &middot; {{ user.mobile_number }}{% endif %}</p>
+                </div>
+            </div>
+        </div>
+
+        {{ form.profile_photo }}
+        <p class="help-text account-photo-status" data-photo-filename hidden></p>
+        {{ form.profile_photo.errors }}
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="name-grid">
+            <div class="form-group">
+                <label for="{{ form.first_name.id_for_label }}">First name</label>
+                {{ form.first_name }}
+                {{ form.first_name.errors }}
+            </div>
+            <div class="form-group">
+                <label for="{{ form.last_name.id_for_label }}">Last name</label>
+                {{ form.last_name }}
+                {{ form.last_name.errors }}
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.email.id_for_label }}">Email address</label>
+            {{ form.email }}
+            {{ form.email.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.mobile_number.id_for_label }}">Mobile number</label>
+            {{ form.mobile_number }}
+            <span class="help-text">Used as your SewaLink login identifier.</span>
+            {{ form.mobile_number.errors }}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.address_text.id_for_label }}">Address / service area</label>
+            {{ form.address_text }}
+            {{ form.address_text.errors }}
+        </div>
+
+        <button type="submit" class="btn btn-primary">Save changes</button>
+    </form>
+
+    <div class="account-photo-lightbox" data-photo-lightbox hidden aria-hidden="true">
+        <div class="account-photo-lightbox-card" role="dialog" aria-modal="true" aria-label="Profile photo">
+            <div class="account-photo-lightbox-head">
+                <h2>Profile photo</h2>
+                <button type="button" class="account-photo-lightbox-close" data-photo-close aria-label="Close">&times;</button>
+            </div>
+            <div class="account-photo-lightbox-body">
+                {% if user.profile_photo %}
+                    <img src="{{ user.profile_photo.url }}" alt="Profile photo preview" class="account-photo-lightbox-img" data-photo-lightbox-img>
+                    <div class="account-photo-lightbox-empty" data-photo-lightbox-empty hidden>
+                        <p>No profile photo selected.</p>
+                    </div>
+                {% else %}
+                    <img src="" alt="Profile photo preview" class="account-photo-lightbox-img" data-photo-lightbox-img hidden>
+                    <div class="account-photo-lightbox-empty" data-photo-lightbox-empty>
+                        <p>No profile photo yet.</p>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="account-photo-lightbox-actions">
+                <button type="button" class="btn btn-secondary" data-photo-close>Close</button>
+                <button type="button" class="btn btn-primary" data-photo-trigger="id_profile_photo">Change photo</button>
+            </div>
+        </div>
+    </div>
+
+    {% if user.is_handyman %}
+        <div class="account-section">
+            <div class="account-section-head">
+                <div>
+                    <h2>Handyman profile</h2>
+                    <p class="help-text">Manage the skills, rates, and availability customers see.</p>
+                </div>
+                <a href="{% url 'accounts:profile' %}" class="btn btn-secondary btn-sm">Edit handyman profile</a>
+            </div>
+            {% if handyman_profile %}
+                <dl class="account-details">
+                    <div>
+                        <dt>Skills</dt>
+                        <dd>{{ handyman_profile.skills|default:"Not set" }}</dd>
+                    </div>
+                    <div>
+                        <dt>Hourly rate</dt>
+                        <dd>{% if handyman_profile.hourly_rate %}Rs. {{ handyman_profile.hourly_rate }}{% else %}Not set{% endif %}</dd>
+                    </div>
+                    <div>
+                        <dt>Service location</dt>
+                        <dd>{{ handyman_profile.location|default:"Not set" }}</dd>
+                    </div>
+                    <div>
+                        <dt>Availability</dt>
+                        <dd>{% if handyman_profile.is_available %}Available for jobs{% else %}Not available{% endif %}</dd>
+                    </div>
+                </dl>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div class="account-section">
+        <div class="account-section-head">
+            <div>
+                <h2>Security</h2>
+                <p class="help-text">Manage how you sign in to SewaLink.</p>
+            </div>
+        </div>
+        {% if user.has_usable_password %}
+            <p class="account-note">A password is set for this account. You can sign in using your account details and password.</p>
+        {% else %}
+            <p class="account-note">Password login is not set up for this account. If you need access later, ask an administrator to set a password from the admin panel.</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

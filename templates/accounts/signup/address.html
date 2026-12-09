@@ -1,0 +1,69 @@
+{% extends 'accounts/signup_base.html' %}
+
+{% block extra_head %}
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        crossorigin=""
+    >
+{% endblock %}
+
+{% block signup_content %}
+<form method="post" class="signup-form" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div class="form-group">
+        <label for="{{ form.address_text.id_for_label }}">Address or service area</label>
+        {{ form.address_text }}
+        <span class="help-text">Street, neighborhood or district. Example: Jhamsikhel, Lalitpur.</span>
+        {{ form.address_text.errors }}
+    </div>
+
+    <div class="signup-map-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-use-geolocation>
+            Use my current location
+        </button>
+        <span id="geo-status" class="help-text"></span>
+    </div>
+
+    <div
+        id="signup-map"
+        class="signup-map"
+        data-lat-input="id_latitude"
+        data-lng-input="id_longitude"
+        data-lat="{{ form.latitude.value|default_if_none:'' }}"
+        data-lng="{{ form.longitude.value|default_if_none:'' }}"
+        aria-label="Map to choose your location"
+    ></div>
+    <p class="help-text">Tap the map to drop a pin. You can also fine-tune the coordinates below.</p>
+
+    <div class="coord-grid">
+        <div class="form-group">
+            <label for="{{ form.latitude.id_for_label }}">Latitude</label>
+            {{ form.latitude }}
+            {{ form.latitude.errors }}
+        </div>
+        <div class="form-group">
+            <label for="{{ form.longitude.id_for_label }}">Longitude</label>
+            {{ form.longitude }}
+            {{ form.longitude.errors }}
+        </div>
+    </div>
+
+    <div class="wizard-actions">
+        <a href="{{ back_url }}" class="btn btn-secondary">Back</a>
+        <button type="submit" class="btn btn-primary">Continue</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+    <script
+        src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        crossorigin=""
+    ></script>
+{% endblock %}
