@@ -288,16 +288,6 @@ class SignupFlowTests(TestCase):
         self.assertContains(response, 'at most 3 documents')
         self.assertNotIn('signup_documents', self.client.session)
 
-    def test_legacy_register_url_redirects_to_wizard(self):
-        response = self.client.get(
-            f"{reverse('accounts:register')}?role=HANDYMAN"
-        )
-        self.assertRedirects(
-            response,
-            f"{reverse('signup:start')}?role=HANDYMAN",
-        )
-
-
 class AccountFlowTests(TestCase):
     def test_handyman_profile_update_and_customer_restriction(self):
         customer = User.objects.create_user(

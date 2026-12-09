@@ -165,15 +165,6 @@ def _require_session_step(request, key: str, redirect_name: str):
     return None
 
 
-def register_view(request):
-    """Send legacy /accounts/register/ links to the new signup wizard."""
-    role = request.GET.get('role', '').upper()
-    target = reverse('signup:start')
-    if role in VALID_SIGNUP_ROLES:
-        target = f'{target}?role={role}'
-    return redirect(target)
-
-
 def signup_start_view(request):
     """Step 1: choose a role and enter a unique mobile number."""
     if request.user.is_authenticated:
@@ -669,11 +660,6 @@ def toggle_availability_view(request):
     status_label = 'Online' if profile.is_available else 'Offline'
     messages.success(request, f'You are now {status_label}.')
     return redirect('services:home')
-
-
-def for_providers_view(request):
-    """Redirect legacy For Providers route to the homepage section."""
-    return redirect(f"{reverse('services:home')}#for-providers")
 
 
 class SewaLinkLoginView(auth_views.LoginView):

@@ -134,7 +134,6 @@ handymen/
 ## Signup Wizard Notes
 
 The signup flow lives at `/signup/` and replaces the old single-page registration form.
-`/accounts/register/` now redirects to the wizard for backwards compatibility.
 
 Wizard routes:
 

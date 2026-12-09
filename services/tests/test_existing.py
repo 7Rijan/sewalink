@@ -67,13 +67,6 @@ class ServiceRequestFlowTests(TestCase):
         self.assertContains(response, 'Are you a skilled handyman?')
         self.assertContains(response, 'Become a Provider')
 
-        legacy_resp = self.client.get(reverse('accounts:for_providers'))
-        self.assertRedirects(
-            legacy_resp,
-            f"{reverse('services:home')}#for-providers",
-            fetch_redirect_response=False,
-        )
-
     def test_customer_can_create_request_with_coords_and_handyman_cannot(self):
         self.client.force_login(self.handyman_user)
         resp_forbidden = self.client.get(reverse('services:create_request'))
