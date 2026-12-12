@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Redirecting to eSewa — SewaLink{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 520px; margin: 3rem auto; text-align: center;">
+    <section class="rd-card" style="padding: 2rem;">
+        <h1>Redirecting to eSewa</h1>
+        <p>Please wait while we securely transfer you to eSewa to pay <strong>NRs. {{ payment.amount }}</strong> for <strong>{{ service_request.title }}</strong>.</p>
+        <form id="esewa-checkout-form" method="post" action="{{ form_url }}">
+            {% for name, value in form_fields.items %}
+                <input type="hidden" name="{{ name }}" value="{{ value }}">
+            {% endfor %}
+            <noscript>
+                <button type="submit" class="btn btn-primary">Continue to eSewa</button>
+            </noscript>
+        </form>
+        <p class="rd-hint" style="margin-top: 1rem;">If you are not redirected automatically, click below:</p>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('esewa-checkout-form').submit();">
+            Proceed to eSewa
+        </button>
+    </section>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('esewa-checkout-form').submit();
+    });
+</script>
+{% endblock %}

@@ -49,7 +49,7 @@ class SignupRoleForm(forms.Form):
     role = forms.ChoiceField(
         choices=(
             (User.Role.CUSTOMER, 'Customer'),
-            (User.Role.HANDYMAN, 'Individual Handyman'),
+            (User.Role.HANDYMAN, 'Handyman'),
         ),
         widget=forms.RadioSelect,
         error_messages={'required': 'Choose how you want to use SewaLink.'},

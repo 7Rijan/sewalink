@@ -10,10 +10,8 @@ class ServiceRequest(models.Model):
     class Status(models.TextChoices):
         OPEN = 'OPEN', 'Open'
         ASSIGNED = 'ASSIGNED', 'Assigned'
-        ARRIVED = 'ARRIVED', 'Arrived'
         IN_PROGRESS = 'IN_PROGRESS', 'In Progress'
         COMPLETED = 'COMPLETED', 'Completed'
-        REVIEWED = 'REVIEWED', 'Reviewed'
         CANCELLED = 'CANCELLED', 'Cancelled'
 
     customer = models.ForeignKey(
@@ -42,7 +40,14 @@ class ServiceRequest(models.Model):
         blank=True,
         validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)],
     )
-    preferred_date = models.DateField()
+    preferred_date_from = models.DateField(
+        help_text='Earliest preferred date for the service.',
+    )
+    preferred_date_to = models.DateField(
+        null=True,
+        blank=True,
+        help_text='Latest preferred date for the service (optional; leave blank for a single date).',
+    )
     initial_price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -64,7 +69,6 @@ class ServiceRequest(models.Model):
         related_name='assigned_requests',
     )
     assigned_at = models.DateTimeField(null=True, blank=True)
-    arrived_at = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
@@ -79,14 +83,17 @@ class ServiceRequest(models.Model):
 
 
 class Bid(models.Model):
-    """A handyman's price quote/bid on an OPEN service request."""
+    """A handyman's estimate/quote on an OPEN service request.
+
+    Handymen submit an estimated fee with optional reasoning. Customers
+    review all estimates and select one to assign the request.
+    """
 
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'Pending'
         ACCEPTED = 'ACCEPTED', 'Accepted'
         REJECTED = 'REJECTED', 'Rejected'
         WITHDRAWN = 'WITHDRAWN', 'Withdrawn'
-        COUNTERED = 'COUNTERED', 'Countered'
 
     request = models.ForeignKey(
         ServiceRequest,
@@ -102,41 +109,16 @@ class Bid(models.Model):
         max_digits=10,
         decimal_places=2,
         validators=[MinValueValidator(0)],
-        help_text='Quoted price for the job.',
+        help_text='Estimated fee for the job.',
     )
-    counter_price = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        null=True,
+    reasoning = models.TextField(
         blank=True,
-        validators=[MinValueValidator(0)],
-        help_text='Customer counter-offer price.',
-    )
-    message = models.TextField(
-        blank=True,
-        help_text='Optional message from handyman to customer.',
-    )
-    counter_message = models.TextField(
-        blank=True,
-        help_text='Customer counter-offer message.',
+        help_text='Optional reasoning or notes from the handyman about the estimate.',
     )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
         default=Status.PENDING,
-    )
-    negotiation_round = models.PositiveIntegerField(
-        default=1,
-        help_text='Current negotiation round.',
-    )
-    counter_from_customer = models.BooleanField(
-        default=False,
-        help_text='True if the customer made the last price change.',
-    )
-    expires_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text='When this bid expires and can no longer be accepted.',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -153,18 +135,42 @@ class Bid(models.Model):
     def __str__(self) -> str:
         return f'Bid {self.price} on Request {self.request_id} by {self.handyman_id}'
 
-    @property
-    def is_expired(self) -> bool:
-        if self.expires_at is None:
-            return False
-        return timezone.now() > self.expires_at
 
-    @property
-    def active_price(self) -> str:
-        """Return the current active price (counter_price if customer countered)."""
-        if self.counter_from_customer and self.counter_price is not None:
-            return self.counter_price
-        return self.price
+class Review(models.Model):
+    """A customer's rating and review for a completed service request."""
+
+    request = models.OneToOneField(
+        ServiceRequest,
+        on_delete=models.CASCADE,
+        related_name='review',
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='reviews_given',
+        limit_choices_to={'role': 'CUSTOMER'},
+    )
+    handyman = models.ForeignKey(
+        'accounts.HandymanProfile',
+        on_delete=models.CASCADE,
+        related_name='reviews',
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text='Rating from 1 to 5 stars.',
+    )
+    comment = models.TextField(
+        blank=True,
+        help_text='Optional written feedback about the handyman.',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+
+    def __str__(self) -> str:
+        return f'Review {self.rating}/5 for Request {self.request_id}'
 
 
 class Payment(models.Model):

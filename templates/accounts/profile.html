@@ -94,7 +94,7 @@
                 </div>
                 <div>
                     <span class="hp-field-label">Hourly Rate</span>
-                    <p class="hp-field-value">{% if profile.hourly_rate %}Rs. {{ profile.hourly_rate }}{% else %}Not set{% endif %}</p>
+                    <p class="hp-field-value">{% if profile.hourly_rate %}NRs. {{ profile.hourly_rate }}{% else %}Not set{% endif %}</p>
                 </div>
                 <div>
                     <span class="hp-field-label">Service Area</span>
@@ -115,7 +115,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="{{ form.hourly_rate.id_for_label }}">Hourly Rate (Rs.)</label>
+                        <label for="{{ form.hourly_rate.id_for_label }}">Hourly Rate (NRs.)</label>
                         {{ form.hourly_rate }}
                         {{ form.hourly_rate.errors }}
                     </div>
@@ -241,6 +241,49 @@
                     <p class="hp-stat-value">{{ user.date_joined|date:"M Y" }}</p>
                 </div>
             </div>
+        </div>
+    </div>
+</section>
+
+<section class="hp-card" aria-label="Customer reviews">
+    <div class="hp-card-row">
+        <div class="hp-section-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+        </div>
+
+        <div class="hp-card-body">
+            <div class="hp-card-head">
+                <h2>Customer Reviews</h2>
+                <span class="hp-review-count">{{ review_count }}</span>
+            </div>
+
+            {% if reviews %}
+                <ul class="hp-review-list">
+                    {% for review in reviews %}
+                        <li class="hp-review-item">
+                            <div class="hp-review-top">
+                                <div>
+                                    <p class="hp-review-author">{{ review.customer.get_full_name|default:review.customer.username }}</p>
+                                    <p class="hp-review-job">{{ review.request.title }}</p>
+                                </div>
+                                <div class="hp-review-stars" aria-label="{{ review.rating }} out of 5 stars">
+                                    {% for star in "12345"|make_list %}
+                                        <span class="review-star{% if forloop.counter <= review.rating %} is-filled{% endif %}" aria-hidden="true">&#9733;</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% if review.comment %}
+                                <p class="hp-review-comment">{{ review.comment|linebreaksbr }}</p>
+                            {% endif %}
+                            <p class="hp-review-date">{{ review.created_at|date:"M j, Y" }}</p>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="hp-empty-inline">No reviews yet. Customers can rate you after a job is completed.</p>
+            {% endif %}
         </div>
     </div>
 </section>

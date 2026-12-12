@@ -49,47 +49,68 @@
                         {{ form.description.errors }}
                     </div>
 
-                    <div class="cr-grid-2">
-                        <div class="form-group">
-                            <label for="{{ form.location_text.id_for_label }}">Location</label>
-                            <div class="cr-input-icon-wrap">
-                                <span class="cr-input-left-icon" aria-hidden="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                                        <circle cx="12" cy="10" r="3"></circle>
-                                    </svg>
-                                </span>
-                                {{ form.location_text }}
-                                <button type="button" class="cr-geo-btn" data-use-geolocation title="Use my current location" aria-label="Use my current location">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="3"></circle>
-                                        <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
-                                        <circle cx="12" cy="12" r="7"></circle>
-                                    </svg>
-                                </button>
-                            </div>
-                            <span id="geo-status" class="help-text"></span>
-                            {{ form.location_text.errors }}
-                            <div class="cr-hidden-coords" hidden>
-                                {{ form.latitude }}
-                                {{ form.longitude }}
-                            </div>
+                    <div class="form-group">
+                        <label for="{{ form.location_text.id_for_label }}">Location</label>
+                        <div class="cr-input-icon-wrap cr-location-input">
+                            <span class="cr-input-left-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                    <circle cx="12" cy="10" r="3"></circle>
+                                </svg>
+                            </span>
+                            {{ form.location_text }}
                         </div>
+                        <div class="cr-location-actions">
+                            <button type="button" class="btn btn-secondary btn-sm cr-geo-action" data-use-geolocation>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+                                    <circle cx="12" cy="12" r="7"></circle>
+                                </svg>
+                                <span>Use my current location</span>
+                            </button>
+                            <span id="geo-status" class="help-text" role="status" aria-live="polite"></span>
+                        </div>
+                        {{ form.location_text.errors }}
+                        <div class="cr-hidden-coords" hidden>
+                            {{ form.latitude }}
+                            {{ form.longitude }}
+                        </div>
+                    </div>
 
-                        <div class="form-group">
-                            <label for="{{ form.preferred_date.id_for_label }}">Preferred Date</label>
-                            <div class="cr-input-icon-wrap cr-date-wrap">
-                                <span class="cr-input-left-icon" aria-hidden="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                                    </svg>
-                                </span>
-                                {{ form.preferred_date }}
+                    <div class="form-group cr-date-range">
+                        <div class="cr-date-range-grid">
+                            <div class="cr-date-col">
+                                <label for="{{ form.preferred_date_from.id_for_label }}">Preferred Date Range</label>
+                                <div class="cr-input-icon-wrap cr-date-wrap">
+                                    <span class="cr-input-left-icon" aria-hidden="true">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                                        </svg>
+                                    </span>
+                                    {{ form.preferred_date_from }}
+                                </div>
+                                {{ form.preferred_date_from.errors }}
                             </div>
-                            {{ form.preferred_date.errors }}
+                            <span class="cr-range-separator">to</span>
+                            <div class="cr-date-col">
+                                <span class="cr-optional-label">Optional</span>
+                                <div class="cr-input-icon-wrap cr-date-wrap">
+                                    <span class="cr-input-left-icon" aria-hidden="true">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                                        </svg>
+                                    </span>
+                                    {{ form.preferred_date_to }}
+                                </div>
+                                {{ form.preferred_date_to.errors }}
+                            </div>
                         </div>
                     </div>
 
@@ -105,24 +126,24 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="cr-photo-input">Add Photos <span class="cr-optional">(Optional)</span></label>
-                        <div class="cr-photo-row">
-                            <label for="cr-photo-input" class="cr-upload-box">
-                                <input id="cr-photo-input" type="file" name="issue_photos" accept="image/png,image/jpeg,image/webp" multiple class="sr-only">
+                        <label for="cr-media-input">Add Media <span class="cr-optional">(Optional)</span></label>
+                        <div class="cr-media-row">
+                            <label for="cr-media-input" class="cr-upload-box">
+                                <input id="cr-media-input" type="file" name="issue_media" accept="image/*,video/*" multiple class="sr-only">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                                     <polyline points="17 8 12 3 7 8"></polyline>
                                     <line x1="12" y1="3" x2="12" y2="15"></line>
                                 </svg>
                                 <div>
-                                    <span class="cr-upload-title">Upload photos of the issue (max 5 photos)</span>
-                                    <span class="cr-upload-sub">PNG, JPG up to 5MB</span>
+                                    <span class="cr-upload-title">Upload photos or videos of the issue (max 5 files)</span>
+                                    <span class="cr-upload-sub">Images up to 5MB, videos up to 50MB</span>
                                 </div>
                             </label>
 
-                            <div class="cr-photo-slots" id="cr-photo-slots">
-                                {% for _ in "1234" %}
-                                    <div class="cr-photo-slot" aria-hidden="true">
+                            <div class="cr-media-slots" id="cr-media-slots">
+                                {% for _ in "12345" %}
+                                    <div class="cr-media-slot" aria-hidden="true">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                                             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                                             <circle cx="8.5" cy="8.5" r="1.5"></circle>

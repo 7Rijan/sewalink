@@ -344,7 +344,10 @@ class LoginViewTests(TestCase):
         self.assertContains(response, 'back!')
         self.assertContains(response, 'Login to access your account and continue')
         self.assertContains(response, 'Remember me')
-        self.assertContains(response, 'or continue with')
+        self.assertNotContains(response, 'or continue with')
+        self.assertNotContains(response, 'Continue with Google')
+        self.assertNotContains(response, 'Continue with Facebook')
+        self.assertNotContains(response, 'Continue with Apple')
         self.assertContains(response, 'Back to Home')
 
     def test_remember_me_controls_session_expiry(self):

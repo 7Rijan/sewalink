@@ -14,7 +14,7 @@ Implemented features:
   - Customer flow: general details (including password) ? map address ? review (`/signup/customer/.../`)
   - Progress indicator, Back/Next controls, validation on every step, and session-based guards that block skipped steps
   - Changing role clears any data already entered for the previous role
-- **ServiceRequest** (`services.ServiceRequest`) created by customers with `title`, optional `skill_type`, `description`, `location_text`, `latitude`, `longitude`, `preferred_date`, `status` (`OPEN` / `ASSIGNED` / `COMPLETED`), and nullable `assigned_handyman`
+- **ServiceRequest** (`services.ServiceRequest`) created by customers with `title`, optional `skill_type`, `description`, `location_text`, `latitude`, `longitude`, `preferred_date_from` / `preferred_date_to` (date range), `status` (`OPEN` / `ASSIGNED` / `COMPLETED`), and nullable `assigned_handyman`
 - **Geolocation & Maps (Leaflet + OpenStreetMap)**:
   - `ServiceRequest` detail page (`/requests/<id>/`) displays an OpenStreetMap marker at the request's coordinates
   - Handyman dashboard (`/`) displays all filtered `OPEN` requests (plus the handyman's coordinates, if set) on a Leaflet map

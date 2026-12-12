@@ -31,7 +31,16 @@ class ServiceRequestForm(forms.ModelForm):
 
     class Meta:
         model = ServiceRequest
-        fields = ('title', 'skill_type', 'description', 'location_text', 'latitude', 'longitude', 'preferred_date', 'initial_price')
+        fields = (
+            'title',
+            'skill_type',
+            'description',
+            'location_text',
+            'latitude',
+            'longitude',
+            'preferred_date_from',
+            'preferred_date_to',
+        )
         widgets = {
             'title': forms.TextInput(attrs={'placeholder': 'e.g., Kitchen Tap Installation'}),
             'description': forms.Textarea(
@@ -44,6 +53,17 @@ class ServiceRequestForm(forms.ModelForm):
             'location_text': forms.TextInput(attrs={'placeholder': 'e.g., Maitidevi, Kathmandu'}),
             'latitude': forms.NumberInput(attrs={'step': 'any', 'placeholder': 'e.g. 27.6766'}),
             'longitude': forms.NumberInput(attrs={'step': 'any', 'placeholder': 'e.g. 85.3119'}),
-            'preferred_date': forms.DateInput(attrs={'type': 'date'}),
-            'initial_price': forms.NumberInput(attrs={'step': '0.01', 'min': '0', 'placeholder': 'e.g. 1500.00'}),
+            'preferred_date_from': forms.DateInput(attrs={'type': 'date'}),
+            'preferred_date_to': forms.DateInput(attrs={'type': 'date'}),
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        date_from = cleaned_data.get('preferred_date_from')
+        date_to = cleaned_data.get('preferred_date_to')
+        if date_from and date_to and date_to < date_from:
+            self.add_error(
+                'preferred_date_to',
+                'The end date must be the same as or after the start date.',
+            )
+        return cleaned_data

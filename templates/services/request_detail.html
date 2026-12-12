@@ -13,150 +13,363 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <div>
-        <h1>{{ service_request.title }}</h1>
-        <p class="subtitle">
-            Requested by {{ service_request.customer.get_full_name|default:service_request.customer.username }}
-            &middot; Posted {{ service_request.created_at|date:"M j, Y" }}
-        </p>
-    </div>
-    <a href="{% url 'services:home' %}" class="btn btn-secondary">Back to Dashboard</a>
-</div>
+<div class="rd-wrap">
+    <nav class="rd-crumbs" aria-label="Breadcrumb">
+        <a href="{% url 'services:home' %}">Dashboard</a>
+        <span aria-hidden="true">/</span>
+        <span>Request #{{ service_request.pk }}</span>
+    </nav>
 
-<div class="detail-card">
-    <div class="card-top" style="margin-bottom: 0.75rem;">
-        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-            <span class="badge badge-{{ service_request.status|lower }}">{{ service_request.get_status_display }}</span>
-            {% if service_request.skill_type %}
-                <span class="badge" style="background: var(--surface-muted); color: var(--text);">
-                    {{ service_request.skill_type }}
+    <header class="rd-header">
+        <div class="rd-header-main">
+            <div class="rd-badges">
+                <span class="badge badge-{{ service_request.status|lower }}">
+                    <span class="badge-dot" aria-hidden="true"></span>{{ service_request.get_status_display }}
                 </span>
-            {% endif %}
-            {% if distance_km is not None %}
-                <span class="distance-pill">{{ distance_km }} km from you</span>
-            {% endif %}
-        </div>
-    </div>
-
-    <p style="margin: 0 0 1rem;">{{ service_request.description }}</p>
-
-    <ul class="meta-list" style="margin-bottom: 1.25rem;">
-        <li><strong>Location:</strong> {{ service_request.location_text }}</li>
-        {% if service_request.latitude is not None and service_request.longitude is not None %}
-            <li><strong>Coordinates:</strong> {{ service_request.latitude }}, {{ service_request.longitude }}</li>
-        {% endif %}
-        <li><strong>Preferred Date:</strong> {{ service_request.preferred_date }}</li>
-        {% if service_request.assigned_handyman %}
-            <li>
-                <strong>Assigned Handyman:</strong>
-                {{ service_request.assigned_handyman.user.get_full_name|default:service_request.assigned_handyman.user.username }}
-                (${{ service_request.assigned_handyman.hourly_rate }}/hr)
-            </li>
-            {% if service_request.assigned_handyman.skills %}
-                <li><strong>Handyman Skills:</strong> {{ service_request.assigned_handyman.skills }}</li>
-            {% endif %}
-        {% endif %}
-    </ul>
-
-    <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-        {% if user.is_handyman and service_request.status == 'OPEN' %}
-            <div style="margin-bottom:0.5rem; padding:0.75rem; background:var(--surface-muted); border-radius:6px; border:1px solid var(--surface-border);">
-                <p style="margin:0 0 0.25rem; font-size:0.85rem; color:var(--text-muted);">Customer's expected budget</p>
-                <p style="margin:0; font-size:1.1rem; font-weight:600;">{{ service_request.initial_price }}</p>
-            </div>
-            <form method="post" action="{% url 'services:place_bid' service_request.pk %}" class="inline-form bid-form" style="display:flex; gap:0.4rem; align-items:center;">
-                {% csrf_token %}
-                <input type="number" name="price" step="0.01" min="0" placeholder="Your bid price" class="form-input bid-price" required>
-                <input type="text" name="message" placeholder="Message (optional)" class="form-input bid-msg">
-                <button type="submit" class="btn btn-primary">Place Bid</button>
-            </form>
-        {% elif user.is_handyman and service_request.status == 'ASSIGNED' and service_request.assigned_handyman.user_id == user.id %}
-            {% for bid in service_request.bids.all %}
-                {% if bid.handyman.user_id == user.id and bid.status == 'COUNTERED' %}
-                    <div class="bid-card" style="border:1px solid var(--surface-muted); padding:0.75rem; margin-top:0.5rem; border-radius:6px;">
-                        <p><strong>Customer countered:</strong> {{ bid.counter_price }} &middot; {{ bid.counter_message }}</p>
-                        <form method="post" action="{% url 'services:accept_counter_offer' bid.pk %}" class="inline-form" style="display:inline;">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-success btn-sm">Accept Counter</button>
-                        </form>
-                        <form method="post" action="{% url 'services:reject_counter_offer' bid.pk %}" class="inline-form" style="display:inline;">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-secondary btn-sm">Reject Counter</button>
-                        </form>
-                        <form method="post" action="{% url 'services:withdraw_bid' bid.pk %}" class="inline-form" style="display:inline;">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-secondary btn-sm">Withdraw</button>
-                        </form>
-                    </div>
+                {% if service_request.skill_type %}
+                    <span class="rd-chip">{{ service_request.skill_type }}</span>
                 {% endif %}
-            {% endfor %}
-        {% endif %}
+                {% if distance_km is not None %}
+                    <span class="distance-pill">{{ distance_km }} km from you</span>
+                {% endif %}
+            </div>
+            <h1>{{ service_request.title }}</h1>
+            <p class="rd-meta">
+                Requested by {{ service_request.customer.get_full_name|default:service_request.customer.username }}
+                &middot; Posted {{ service_request.created_at|date:"M j, Y" }}
+            </p>
+        </div>
+        <a href="{% url 'services:home' %}" class="btn btn-secondary rd-back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            Back to Dashboard
+        </a>
+    </header>
 
-        {% if service_request.status == 'OPEN' and service_request.bids.exists %}
-            <div style="margin-top:0.75rem; border-top:1px solid var(--surface-muted); padding-top:0.75rem;">
-                <h4 style="margin:0 0 0.5rem; font-size:0.95rem;">Bids</h4>
-                {% for bid in service_request.bids.all %}
-                    {% if bid.status in 'PENDING,COUNTERED' %}
-                        <div class="bid-card" style="border:1px solid var(--surface-muted); padding:0.75rem; margin-bottom:0.5rem; border-radius:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                            <div>
-                                <p style="margin:0;"><strong>{{ bid.handyman.user.get_full_name|default:bid.handyman.user.username }}</strong> &middot; {{ bid.active_price }}</p>
-                                {% if bid.message %}<p style="margin:0; font-size:0.85rem; color:var(--text-muted);">{{ bid.message }}</p>{% endif %}
-                                {% if bid.counter_from_customer %}
-                                    <p style="margin:0; font-size:0.85rem; color:var(--text-muted);"><strong>Your counter:</strong> {{ bid.counter_price }}</p>
+    <div class="rd-grid">
+        <div class="rd-main">
+            <section class="rd-card" aria-labelledby="rd-description-title">
+                <h2 class="rd-card-title" id="rd-description-title">Job description</h2>
+                <p class="rd-description">{{ service_request.description|linebreaksbr }}</p>
+            </section>
+
+            {% if service_request.assigned_handyman %}
+                <section class="rd-card" aria-labelledby="rd-handyman-title">
+                    <h2 class="rd-card-title" id="rd-handyman-title">Assigned handyman</h2>
+                    <div class="rd-person">
+                        <span class="rd-avatar" aria-hidden="true">
+                            {% if service_request.assigned_handyman.user.profile_photo %}
+                                <img src="{{ service_request.assigned_handyman.user.profile_photo.url }}" alt="">
+                            {% else %}
+                                {{ service_request.assigned_handyman.user.first_name|default:service_request.assigned_handyman.user.username|slice:":1" }}
+                            {% endif %}
+                        </span>
+                        <div class="rd-person-body">
+                            <p class="rd-person-name">
+                                {{ service_request.assigned_handyman.user.get_full_name|default:service_request.assigned_handyman.user.username }}
+                            </p>
+                            <p class="rd-person-sub">
+                                NRs. {{ service_request.assigned_handyman.hourly_rate }}/hr
+                                {% if service_request.assigned_handyman.average_rating is not None %}
+                                    &middot; &#9733; {{ service_request.assigned_handyman.average_rating }}
                                 {% endif %}
-                            </div>
-                            <div style="display:flex; gap:0.3rem;">
-                                {% if user == service_request.customer %}
-                                    {% if bid.status == 'PENDING' %}
-                                        <form method="post" action="{% url 'services:counter_offer_bid' bid.pk %}" class="inline-form" style="display:inline;">
-                                            {% csrf_token %}
-                                            <input type="number" name="counter_price" step="0.01" min="0" placeholder="Counter price" class="form-input" style="width:110px;">
-                                            <button type="submit" class="btn btn-secondary btn-sm">Counter</button>
-                                        </form>
-                                        <form method="post" action="{% url 'services:accept_bid' bid.pk %}" class="inline-form" style="display:inline;">
-                                            {% csrf_token %}
-                                            <button type="submit" class="btn btn-success btn-sm">Accept</button>
-                                        </form>
-                                        <form method="post" action="{% url 'services:reject_bid' bid.pk %}" class="inline-form" style="display:inline;">
-                                            {% csrf_token %}
-                                            <button type="submit" class="btn btn-secondary btn-sm">Reject</button>
-                                        </form>
-                                    {% elif bid.status == 'COUNTERED' %}
-                                        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">Awaiting handyman response...</p>
-                                    {% endif %}
-                                {% endif %}
-                            </div>
+                            </p>
+                        </div>
+                    </div>
+                    {% if service_request.assigned_handyman.skills %}
+                        <div class="rd-skills">
+                            <span class="rd-side-label">Skills</span>
+                            <p class="rd-skills-text">{{ service_request.assigned_handyman.skills }}</p>
                         </div>
                     {% endif %}
+                </section>
+            {% endif %}
+
+            {% if service_request.status == 'COMPLETED' %}
+                {% if review %}
+                    <section class="rd-card review-card" aria-labelledby="rd-review-title">
+                        <div class="rd-card-head">
+                            <h2 class="rd-card-title" id="rd-review-title">
+                                {% if user == service_request.customer %}Your review{% else %}Customer review{% endif %}
+                            </h2>
+                            <span class="review-score">&#9733; {{ review.rating }}/5</span>
+                        </div>
+                        <div class="review-stars" aria-label="{{ review.rating }} out of 5 stars">
+                            {% for star in "12345"|make_list %}
+                                <span class="review-star{% if forloop.counter <= review.rating %} is-filled{% endif %}" aria-hidden="true">&#9733;</span>
+                            {% endfor %}
+                        </div>
+                        {% if review.comment %}
+                            <p class="review-comment">{{ review.comment|linebreaksbr }}</p>
+                        {% else %}
+                            <p class="review-comment review-comment-empty">No written feedback was added.</p>
+                        {% endif %}
+                        <p class="review-meta">Reviewed {{ review.created_at|date:"M j, Y" }}</p>
+                    </section>
+                {% elif user == service_request.customer and service_request.assigned_handyman %}
+                    <section class="rd-card review-card" aria-labelledby="rd-review-title">
+                        <h2 class="rd-card-title" id="rd-review-title">Rate your handyman</h2>
+                        <p class="review-intro">
+                            How did {{ service_request.assigned_handyman.user.get_full_name|default:service_request.assigned_handyman.user.username }} do on this job?
+                        </p>
+                        <form method="post" action="{% url 'services:submit_review' service_request.pk %}" class="review-form">
+                            {% csrf_token %}
+                            <fieldset class="review-rating-field">
+                                <legend>Your rating</legend>
+                                <div class="review-star-input">
+                                    {% for value in "54321"|make_list %}
+                                        <input type="radio" id="review-rating-{{ value }}" name="rating" value="{{ value }}" required>
+                                        <label for="review-rating-{{ value }}" title="{{ value }} star{{ value|pluralize }}">&#9733;</label>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+                            <div class="review-comment-field">
+                                <label for="review-comment">Your review <span class="review-optional">(optional)</span></label>
+                                <textarea id="review-comment" name="comment" rows="4" maxlength="1000" placeholder="Share what went well, or anything the next customer should know."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Submit review</button>
+                        </form>
+                    </section>
+                {% endif %}
+            {% endif %}
+
+            {% if user.is_handyman and service_request.status == 'OPEN' %}
+                <section class="bid-panel" aria-labelledby="estimate-panel-title">
+                    <div class="bid-panel-head">
+                        <div>
+                            <h3 id="estimate-panel-title">Submit your estimate</h3>
+                            <p class="bid-panel-sub">Review the job description and provide your estimated fee with optional reasoning.</p>
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'services:place_estimate' service_request.pk %}" class="bid-form">
+                        {% csrf_token %}
+                        <div class="bid-field">
+                            <label for="estimate-price">Your estimated fee (NRs.)</label>
+                            <input id="estimate-price" type="number" name="price" step="0.01" min="1" inputmode="decimal" placeholder="e.g. 1500" class="form-input bid-price" required>
+                        </div>
+                        <div class="bid-field bid-field-message">
+                            <label for="estimate-reasoning">Reasoning <span class="bid-optional">(optional)</span></label>
+                            <input id="estimate-reasoning" type="text" name="reasoning" maxlength="500" placeholder="Why this price, your approach, or notes" class="form-input bid-msg">
+                        </div>
+                        <button type="submit" class="btn btn-primary bid-submit">Submit Estimate</button>
+                    </form>
+                </section>
+            {% endif %}
+
+            {% if user.is_handyman and service_request.status == 'OPEN' %}
+                {% for bid in service_request.bids.all %}
+                    {% if bid.handyman.user_id == user.id and bid.status == 'PENDING' %}
+                        <section class="rd-card" aria-labelledby="rd-my-estimate-title">
+                            <h2 class="rd-card-title" id="rd-my-estimate-title">Your estimate</h2>
+                            <div class="rd-bid">
+                                <div class="rd-bid-main">
+                                    <div class="rd-bid-top">
+                                        <span class="rd-bid-price">NRs. {{ bid.price }}</span>
+                                        <span class="rd-waiting">Awaiting customer response</span>
+                                    </div>
+                                    {% if bid.reasoning %}
+                                        <p class="rd-bid-msg">{{ bid.reasoning }}</p>
+                                    {% endif %}
+                                </div>
+                                <div class="rd-bid-actions">
+                                    <form method="post" action="{% url 'services:withdraw_bid' bid.pk %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-secondary btn-sm">Withdraw Estimate</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </section>
+                    {% endif %}
                 {% endfor %}
+            {% endif %}
+
+            {% if user == service_request.customer and service_request.status == 'OPEN' and service_request.bids.exists %}
+                <section class="rd-card" aria-labelledby="rd-estimates-title">
+                    <div class="rd-card-head">
+                        <h2 class="rd-card-title" id="rd-estimates-title">Estimates</h2>
+                        <span class="rd-count">{{ service_request.bids.count }}</span>
+                    </div>
+                    {% for bid in service_request.bids.all %}
+                        {% if bid.status == 'PENDING' %}
+                            <article class="rd-bid">
+                                <div class="rd-bid-main">
+                                    <div class="rd-bid-top">
+                                        <span class="rd-bid-name">
+                                            {{ bid.handyman.user.get_full_name|default:bid.handyman.user.username }}
+                                        </span>
+                                        <span class="rd-bid-price">NRs. {{ bid.price }}</span>
+                                    </div>
+                                    {% if bid.reasoning %}
+                                        <p class="rd-bid-msg">{{ bid.reasoning }}</p>
+                                    {% endif %}
+                                </div>
+                                <div class="rd-bid-actions">
+                                    <form method="post" action="{% url 'services:accept_estimate' bid.pk %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-success btn-sm">Accept Estimate</button>
+                                    </form>
+                                    <form method="post" action="{% url 'services:reject_bid' bid.pk %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                                    </form>
+                                </div>
+                            </article>
+                        {% endif %}
+                    {% endfor %}
+                </section>
+            {% endif %}
+        </div>
+
+        <aside class="rd-side">
+            <section class="rd-card rd-summary" aria-labelledby="rd-summary-title">
+                <h2 class="rd-card-title" id="rd-summary-title">Overview</h2>
+                <dl class="rd-facts">
+                    <div>
+                        <dt>Location</dt>
+                        <dd>{{ service_request.location_text }}</dd>
+                    </div>
+                    <div>
+                        <dt>Preferred date</dt>
+                        <dd>
+                            {% if service_request.preferred_date_to %}
+                                {{ service_request.preferred_date_from|date:"M j, Y" }} to {{ service_request.preferred_date_to|date:"M j, Y" }}
+                            {% else %}
+                                {{ service_request.preferred_date_from|date:"M j, Y" }}
+                            {% endif %}
+                        </dd>
+                    </div>
+                    {% if service_request.latitude is not None and service_request.longitude is not None %}
+                        <div>
+                            <dt>Coordinates</dt>
+                            <dd>{{ service_request.latitude }}, {{ service_request.longitude }}</dd>
+                        </div>
+                    {% endif %}
+                </dl>
+            </section>
+
+            {% if service_request.status == 'OPEN' %}
+                {% if service_request.customer_id == user.id %}
+                    <section class="rd-card rd-actions-card" aria-labelledby="rd-actions-title">
+                        <h2 class="rd-card-title" id="rd-actions-title">Next step</h2>
+                        <div class="rd-actions">
+                            <p class="rd-hint">Pick an estimate below to assign a handyman, or cancel this request.</p>
+                            <form method="post" action="{% url 'services:cancel_request' service_request.pk %}" class="inline-form">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-secondary">Cancel request</button>
+                            </form>
+                        </div>
+                    </section>
+                {% endif %}
+            {% elif service_request.status == 'ASSIGNED' %}
+                {% if service_request.customer_id == user.id or service_request.assigned_handyman.user_id == user.id %}
+                    <section class="rd-card rd-actions-card" aria-labelledby="rd-actions-title">
+                        <h2 class="rd-card-title" id="rd-actions-title">Next step</h2>
+                        <div class="rd-actions">
+                            {% if user == service_request.customer and not has_successful_payment %}
+                                <form method="post" action="{% url 'services:payment_initiate' service_request.pk %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-primary">Pay Now</button>
+                                </form>
+                            {% endif %}
+                            {% if user.is_handyman and service_request.assigned_handyman.user_id == user.id %}
+                                <form method="post" action="{% url 'services:start_request' service_request.pk %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-primary">Start Job</button>
+                                </form>
+                            {% endif %}
+                            {% if user == service_request.customer %}
+                                <form method="post" action="{% url 'services:cancel_request' service_request.pk %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-secondary">Cancel request</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </section>
+                {% endif %}
+            {% elif service_request.status == 'IN_PROGRESS' %}
+                {% if service_request.customer_id == user.id or service_request.assigned_handyman.user_id == user.id %}
+                    <section class="rd-card rd-actions-card" aria-labelledby="rd-actions-title">
+                        <h2 class="rd-card-title" id="rd-actions-title">Next step</h2>
+                        <div class="rd-actions">
+                            <form method="post" action="{% url 'services:complete_request' service_request.pk %}" class="inline-form">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-success">Mark Completed</button>
+                            </form>
+                        </div>
+                    </section>
+                {% endif %}
+            {% elif service_request.status == 'COMPLETED' %}
+                {% if service_request.customer_id == user.id or service_request.assigned_handyman.user_id == user.id %}
+                    <section class="rd-card rd-actions-card" aria-labelledby="rd-payment-title">
+                        <h2 class="rd-card-title" id="rd-payment-title">Payment &amp; escrow</h2>
+                        <div class="rd-actions">
+                            {% if payment %}
+                                <p class="rd-payment-line">
+                                    NRs. {{ payment.amount }} &middot;
+                                    <span class="rd-payment-status rd-payment-{{ payment.status|lower }}">{{ payment.get_status_display }}</span>
+                                </p>
+                                {% if service_request.customer_id == user.id %}
+                                    {% if payment.status == 'HELD' %}
+                                        <form method="post" action="{% url 'services:release_payment' payment.pk %}" class="inline-form">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-success">Release payment to handyman</button>
+                                        </form>
+                                        <p class="rd-hint">Funds are held in escrow. Release them once you're satisfied with the work.</p>
+                                    {% elif payment.status == 'SUCCESS' %}
+                                        <form method="post" action="{% url 'services:hold_payment' service_request.pk %}" class="inline-form">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-primary">Hold payment in escrow</button>
+                                        </form>
+                                        <p class="rd-hint">Payment received. Hold it in escrow until the work is verified.</p>
+                                    {% endif %}
+                                {% else %}
+                                    {% if payment.status == 'HELD' %}
+                                        <p class="rd-hint">Payment is held in escrow and will be released by the customer.</p>
+                                    {% elif payment.status == 'SUCCESS' %}
+                                        <p class="rd-hint">Payment has been released.</p>
+                                    {% endif %}
+                                {% endif %}
+                            {% else %}
+                                {% if service_request.customer_id == user.id %}
+                                    <form method="post" action="{% url 'services:payment_initiate' service_request.pk %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-primary">Pay Now</button>
+                                    </form>
+                                    <p class="rd-hint">Pay for the completed work to start the escrow process.</p>
+                                {% else %}
+                                    <p class="rd-hint">Waiting for the customer to complete payment.</p>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </section>
+                {% endif %}
+            {% endif %}
+        </aside>
+    </div>
+
+    <section class="rd-map-card" aria-labelledby="rd-map-title">
+        <div class="rd-map-head">
+            <div>
+                <h2 id="rd-map-title">Request location</h2>
+                <p>{{ service_request.location_text }}</p>
+            </div>
+        </div>
+        {% if request_coords %}
+            <div id="request-map" class="map-box"></div>
+            {{ request_coords|json_script:"request-coords-data" }}
+        {% else %}
+            <div class="rd-map-empty">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <p>No latitude/longitude coordinates were provided for this request.</p>
             </div>
         {% endif %}
-
-        {% if service_request.status == 'ASSIGNED' %}
-            {% if service_request.customer_id == user.id or service_request.assigned_handyman.user_id == user.id %}
-                {% if user == service_request.customer and not has_successful_payment %}
-                    <a href="{% url 'services:payment_initiate' service_request.pk %}" class="btn btn-primary">Pay Now</a>
-                {% endif %}
-                <form method="post" action="{% url 'services:complete_request' service_request.pk %}" class="inline-form">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-secondary">Mark Completed</button>
-                </form>
-            {% endif %}
-        {% endif %}
-    </div>
+    </section>
 </div>
-
-<section class="map-card">    <h2>Request Location Map</h2>
-    {% if request_coords %}
-        <div id="request-map" class="map-box"></div>
-        {{ request_coords|json_script:"request-coords-data" }}
-    {% else %}
-        <div class="empty-state">
-            No latitude/longitude coordinates were provided for this request.
-        </div>
-    {% endif %}
-</section>
 {% endblock %}
 
 {% block extra_scripts %}

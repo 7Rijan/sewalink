@@ -545,7 +545,7 @@ def _signup_overview_view(request, role: str):
             'skills': general.get('skills') or [],
             'general_url': general_url,
             'address_url': address_url,
-            'role_label': 'Individual Handyman' if role == User.Role.HANDYMAN else 'Customer',
+            'role_label': 'Handyman' if role == User.Role.HANDYMAN else 'Customer',
         }
     )
     template = 'accounts/signup/overview.html'
@@ -597,7 +597,6 @@ def handyman_profile_view(request):
     if not request.user.is_handyman:
         raise PermissionDenied('Only handyman accounts have a handyman profile.')
 
-    from reviews.models import Review
     from services.models import ServiceRequest
 
     profile, _ = HandymanProfile.objects.get_or_create(user=request.user)
@@ -622,9 +621,13 @@ def handyman_profile_view(request):
     ]
     completed_jobs_count = ServiceRequest.objects.filter(
         assigned_handyman=profile,
-        status__in=[ServiceRequest.Status.COMPLETED, ServiceRequest.Status.REVIEWED],
+        status=ServiceRequest.Status.COMPLETED,
     ).count()
-    review_count = Review.objects.filter(handyman=request.user).count()
+    review_count = profile.reviews.count()
+    reviews = (
+        profile.reviews.select_related('customer', 'request')
+        .order_by('-created_at')[:20]
+    )
     open_requests_count = ServiceRequest.objects.filter(
         status=ServiceRequest.Status.OPEN
     ).count()
@@ -642,6 +645,7 @@ def handyman_profile_view(request):
             'documents': documents,
             'completed_jobs_count': completed_jobs_count,
             'review_count': review_count,
+            'reviews': reviews,
             'open_requests_count': open_requests_count,
         },
     )

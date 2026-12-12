@@ -45,11 +45,18 @@ class ServiceRequestFlowTests(TestCase):
             title='Fix leaking pipe',
             description='Kitchen sink is dripping',
             location_text='Jhamsikhel',
-            preferred_date=date(2026, 12, 10),
+            preferred_date_from=date(2026, 12, 10),
         )
         response = self.client.get(reverse('services:home'))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Fix leaking pipe')
+
+    def test_public_pages_link_to_support(self):
+        response = self.client.get(reverse('services:home'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Need Help?')
+        self.assertContains(response, 'mailto:support@sewalink.com')
+        self.assertNotContains(response, 'data-help-widget')
 
     def test_for_providers_section_on_home_between_how_it_works_and_faq(self):
         response = self.client.get(reverse('services:home'))
@@ -82,7 +89,7 @@ class ServiceRequestFlowTests(TestCase):
                 'location_text': 'Sanepa, Lalitpur',
                 'latitude': '27.6820',
                 'longitude': '85.3080',
-                'preferred_date': '2026-12-12',
+                'preferred_date_from': '2026-12-12',
             },
         )
         req = ServiceRequest.objects.get(title='Install ceiling fan')
@@ -94,6 +101,13 @@ class ServiceRequestFlowTests(TestCase):
         self.assertEqual(req.status, ServiceRequest.Status.OPEN)
         self.assertIsNone(req.assigned_handyman)
 
+    def test_create_request_page_offers_current_location(self):
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse('services:create_request'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Use my current location')
+        self.assertContains(response, 'data-use-geolocation')
+
     def test_request_detail_map_and_permissions(self):
         req = ServiceRequest.objects.create(
             customer=self.customer,
@@ -103,8 +117,13 @@ class ServiceRequestFlowTests(TestCase):
             location_text='Patan Dhoka',
             latitude=27.6744,
             longitude=85.3210,
-            preferred_date=date(2026, 12, 14),
+            preferred_date_from=date(2026, 12, 14),
         )
+
+        # Anonymous visitor is redirected to login rather than crashing
+        anon_resp = self.client.get(reverse('services:request_detail', args=[req.pk]))
+        self.assertEqual(anon_resp.status_code, 302)
+        self.assertIn(reverse('accounts:login'), anon_resp['Location'])
 
         # Other customer cannot view
         self.client.force_login(self.other_customer)
@@ -145,7 +164,7 @@ class ServiceRequestFlowTests(TestCase):
             location_text='Bhaktapur',
             latitude=27.6710,
             longitude=85.4298,
-            preferred_date=date(2026, 12, 18),
+            preferred_date_from=date(2026, 12, 18),
         )
         near_req = ServiceRequest.objects.create(
             customer=self.customer,
@@ -155,7 +174,7 @@ class ServiceRequestFlowTests(TestCase):
             location_text='Durbar Marg',
             latitude=27.7117,
             longitude=85.3177,
-            preferred_date=date(2026, 12, 18),
+            preferred_date_from=date(2026, 12, 18),
         )
         no_coords_req = ServiceRequest.objects.create(
             customer=self.customer,
@@ -163,7 +182,7 @@ class ServiceRequestFlowTests(TestCase):
             skill_type='Plumbing',
             description='Check outdoor pipe pressure.',
             location_text='Baluwatar',
-            preferred_date=date(2026, 12, 18),
+            preferred_date_from=date(2026, 12, 18),
         )
 
         self.client.force_login(self.handyman_user)
@@ -171,17 +190,15 @@ class ServiceRequestFlowTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Available Jobs')
         self.assertContains(resp, 'Accepted Jobs')
+        self.assertNotContains(resp, 'Jobs near you')
 
         ordered_ids = [r.pk for r in resp.context['open_requests']]
         self.assertEqual(ordered_ids, [near_req.pk, far_req.pk, no_coords_req.pk])
-        self.assertEqual(len(resp.context['open_requests_map_data']), 2)
 
         # Filter by skill type "Plumbing"
         filtered_resp = self.client.get(reverse('services:home'), {'skill': 'Plumbing'})
         filtered_ids = [r.pk for r in filtered_resp.context['open_requests']]
         self.assertEqual(filtered_ids, [near_req.pk, no_coords_req.pk])
-        self.assertEqual(len(filtered_resp.context['open_requests_map_data']), 1)
-        self.assertEqual(filtered_resp.context['open_requests_map_data'][0]['id'], near_req.pk)
 
     def test_handyman_views_and_accepts_open_request_only_once(self):
         req = ServiceRequest.objects.create(
@@ -189,7 +206,7 @@ class ServiceRequestFlowTests(TestCase):
             title='Repair wooden door',
             description='Hinges are loose.',
             location_text='Baneshwor',
-            preferred_date=date(2026, 12, 15),
+            preferred_date_from=date(2026, 12, 15),
         )
 
         # Customer cannot accept a request
@@ -221,7 +238,7 @@ class ServiceRequestFlowTests(TestCase):
             title='Fix breaker switch',
             description='Main switch trips.',
             location_text='Thamel',
-            preferred_date=date(2026, 12, 20),
+            preferred_date_from=date(2026, 12, 20),
             status=ServiceRequest.Status.ASSIGNED,
             assigned_handyman=self.handyman_profile,
         )
@@ -252,6 +269,10 @@ class ServiceRequestFlowTests(TestCase):
         self.assertNotContains(cust_resp, 'Available Jobs')
         self.assertContains(cust_resp, 'Popular Services')
         self.assertContains(cust_resp, 'Recent Requests')
+        self.assertContains(cust_resp, 'hm-help-details')
+        self.assertContains(cust_resp, 'hm-sidebar-bottom')
+        self.assertContains(cust_resp, 'Need Help?')
+        self.assertNotContains(cust_resp, 'data-help-widget')
         cust_toggle = self.client.post(reverse('accounts:toggle_availability'))
         self.assertEqual(cust_toggle.status_code, 403)
 
@@ -262,6 +283,10 @@ class ServiceRequestFlowTests(TestCase):
         self.assertContains(hm_resp, 'class="hm-shell"')
         self.assertContains(hm_resp, 'Available Jobs')
         self.assertContains(hm_resp, 'Accepted Jobs')
+        self.assertContains(hm_resp, 'hm-help-details')
+        self.assertContains(hm_resp, 'hm-sidebar-bottom')
+        self.assertContains(hm_resp, 'Contact Support')
+        self.assertNotContains(hm_resp, 'data-help-widget')
 
         initial_status = self.handyman_profile.is_available
         toggle_resp = self.client.post(reverse('accounts:toggle_availability'))

@@ -126,11 +126,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Default preferred_date minimum to today for smoother customer input.
-    const preferredDateInput = document.getElementById('id_preferred_date');
-    if (preferredDateInput && !preferredDateInput.getAttribute('min')) {
-        const today = new Date().toISOString().split('T')[0];
-        preferredDateInput.setAttribute('min', today);
-    }
+    const today = new Date().toISOString().split('T')[0];
+    ['id_preferred_date_from', 'id_preferred_date_to'].forEach((inputId) => {
+        const input = document.getElementById(inputId);
+        if (input && !input.getAttribute('min')) {
+            input.setAttribute('min', today);
+        }
+    });
 
     // Account profile photo: click avatar to preview, then change photo.
     const photoInput = document.getElementById('id_profile_photo');
@@ -303,36 +305,145 @@ document.addEventListener('DOMContentLoaded', () => {
         sync();
     }
 
-    // Optional browser geolocation helper to populate latitude & longitude fields.
-    const geoBtn = document.querySelector('[data-use-geolocation]');
-    if (geoBtn) {
+    // Browser geolocation helper: fill coordinates and reverse-geocode the address.
+    const reverseGeocode = async (lat, lon) => {
+        const fetchWithTimeout = async (url, options = {}) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 6000);
+            try {
+                return await fetch(url, { ...options, signal: controller.signal });
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+
+        const collect = (values) => {
+            const seen = [];
+            values.forEach((value) => {
+                const cleaned = (value || '').trim();
+                if (cleaned && !seen.includes(cleaned)) seen.push(cleaned);
+            });
+            return seen.join(', ');
+        };
+
+        try {
+            const response = await fetchWithTimeout(
+                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=en`,
+                { headers: { Accept: 'application/json' } }
+            );
+            if (response.ok) {
+                const data = await response.json();
+                const address = (data && data.address) || {};
+                const label = collect([
+                    address.road || address.pedestrian || address.footway,
+                    address.neighbourhood || address.suburb || address.city_district || address.quarter || address.hamlet,
+                    address.city || address.town || address.village || address.municipality || address.county,
+                    address.state || address.province,
+                ]);
+                if (label) return label;
+                if (data && data.display_name) return data.display_name;
+            }
+        } catch (error) {
+            // Fall through to the backup geocoder.
+        }
+
+        try {
+            const response = await fetchWithTimeout(
+                `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`
+            );
+            if (response.ok) {
+                const data = await response.json();
+                const props =
+                    data && data.features && data.features[0] && data.features[0].properties;
+                if (props) {
+                    const label = collect([props.street, props.district, props.city, props.state]);
+                    if (label) return label;
+                }
+            }
+        } catch (error) {
+            // Coordinates are still useful without a human-readable address.
+        }
+
+        return '';
+    };
+
+    document.querySelectorAll('[data-use-geolocation]').forEach((geoBtn) => {
         geoBtn.addEventListener('click', () => {
-            const latInput = document.getElementById('id_latitude');
-            const lonInput = document.getElementById('id_longitude');
-            const statusEl = document.getElementById('geo-status');
+            const form = geoBtn.closest('form') || document;
+            const findField = (id) =>
+                form.querySelector(`#${id}`) || document.getElementById(id);
+            const latInput = findField('id_latitude');
+            const lonInput = findField('id_longitude');
+            const locationInput =
+                findField('id_location_text') || findField('id_address_text');
+            const statusEl =
+                form.querySelector('#geo-status') || document.getElementById('geo-status');
+
+            const setStatus = (message, isError) => {
+                if (!statusEl) return;
+                statusEl.textContent = message;
+                statusEl.classList.toggle('is-error', Boolean(isError));
+            };
+
             if (!navigator.geolocation) {
-                if (statusEl) statusEl.textContent = 'Geolocation is not supported by your browser.';
+                setStatus('Geolocation is not supported by this browser.', true);
                 return;
             }
-            if (statusEl) statusEl.textContent = 'Detecting location...';
+
+            geoBtn.disabled = true;
+            setStatus('Detecting your location…');
+
             navigator.geolocation.getCurrentPosition(
-                (pos) => {
+                async (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lon = pos.coords.longitude;
                     if (latInput) {
-                        latInput.value = pos.coords.latitude.toFixed(6);
+                        latInput.value = lat.toFixed(6);
                         latInput.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                     if (lonInput) {
-                        lonInput.value = pos.coords.longitude.toFixed(6);
+                        lonInput.value = lon.toFixed(6);
                         lonInput.dispatchEvent(new Event('change', { bubbles: true }));
                     }
-                    if (statusEl) statusEl.textContent = 'Location filled from browser.';
+
+                    setStatus('Location found. Looking up the address…');
+                    const label = await reverseGeocode(lat, lon);
+
+                    if (locationInput) {
+                        if (label) {
+                            locationInput.value = label;
+                        } else if (!locationInput.value.trim()) {
+                            locationInput.value = `Current location (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+                        }
+                        locationInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    setStatus(
+                        label
+                            ? 'Address filled from your current location.'
+                            : 'Coordinates captured. Add a street or landmark if needed.'
+                    );
+                    geoBtn.disabled = false;
                 },
-                () => {
-                    if (statusEl) statusEl.textContent = 'Could not detect location. You can enter coordinates manually.';
-                }
+                (error) => {
+                    let message =
+                        'Could not detect your location. Try again or type the address manually.';
+                    if (error && error.code === 1) {
+                        message =
+                            'Location permission was denied. Allow it in your browser settings and try again.';
+                    } else if (error && error.code === 2) {
+                        message =
+                            'Your location is unavailable right now. Try again or type the address manually.';
+                    } else if (error && error.code === 3) {
+                        message = 'Location detection timed out. Please try again.';
+                    }
+                    setStatus(message, true);
+                    geoBtn.disabled = false;
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
             );
         });
-    }
+    });
 
     // Initialize Leaflet map on the signup address step.
     const signupMapEl = document.getElementById('signup-map');
@@ -408,60 +519,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Initialize Leaflet map on Handyman dashboard for OPEN requests.
-    const handymanMapEl = document.getElementById('handyman-map');
-    const requestsDataEl = document.getElementById('open-requests-data');
-    const handymanDataEl = document.getElementById('handyman-coords-data');
-    if (handymanMapEl && requestsDataEl && typeof L !== 'undefined') {
-        const requests = JSON.parse(requestsDataEl.textContent) || [];
-        const handyman = handymanDataEl ? JSON.parse(handymanDataEl.textContent) : null;
-
-        const defaultCenter = handyman
-            ? [handyman.latitude, handyman.longitude]
-            : [27.7172, 85.324];
-        const map = L.map(handymanMapEl).setView(defaultCenter, 12);
-
-        L.tileLayer('https://tile.opentopomap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
-        }).addTo(map);
-
-        const bounds = [];
-
-        if (handyman && handyman.latitude != null && handyman.longitude != null) {
-            const handymanMarker = L.circleMarker([handyman.latitude, handyman.longitude], {
-                radius: 8,
-                color: '#0f766e',
-                fillColor: '#14b8a6',
-                fillOpacity: 0.9,
-            }).addTo(map);
-            handymanMarker.bindPopup(`<strong>Your Location</strong><br>${escapeHtml(handyman.location)}`);
-            bounds.push([handyman.latitude, handyman.longitude]);
-        }
-
-        requests.forEach((req) => {
-            if (req.latitude == null || req.longitude == null) return;
-            const distanceLine =
-                req.distance_km != null ? `<br>${escapeHtml(req.distance_km)} km away` : '';
-            const skillLine = req.skill_type ? `<br>Skill: ${escapeHtml(req.skill_type)}` : '';
-            const popupHtml =
-                `<strong>${escapeHtml(req.title)}</strong>` +
-                `<br>${escapeHtml(req.location_text)}` +
-                skillLine +
-                distanceLine +
-                `<br><a href="${escapeHtml(req.detail_url)}">View Details</a>`;
-            L.marker([req.latitude, req.longitude]).addTo(map).bindPopup(popupHtml);
-            bounds.push([req.latitude, req.longitude]);
-        });
-
-        if (bounds.length > 1) {
-            map.fitBounds(bounds, { padding: [30, 30] });
-        } else if (bounds.length === 1) {
-            map.setView(bounds[0], 13);
-        }
-    }
-
-    // Login password visibility toggle & social login notice.
+    // Login password visibility toggle.
     document.querySelectorAll('.auth-password-toggle').forEach((button) => {
         button.addEventListener('click', () => {
             const wrapper = button.closest('.auth-input-wrap-password');
@@ -473,16 +531,6 @@ document.addEventListener('DOMContentLoaded', () => {
             button.classList.toggle('is-visible', isPassword);
             button.setAttribute('aria-pressed', isPassword ? 'true' : 'false');
             button.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
-        });
-    });
-
-    const socialNote = document.getElementById('auth-social-note');
-    document.querySelectorAll('.auth-social-btn').forEach((button) => {
-        button.addEventListener('click', () => {
-            if (!socialNote) return;
-            const provider = button.getAttribute('data-social-provider') || 'Social';
-            socialNote.textContent = `${provider} sign-in is coming soon. Please log in with your email or phone number.`;
-            socialNote.hidden = false;
         });
     });
 
@@ -522,6 +570,38 @@ document.addEventListener('DOMContentLoaded', () => {
             link.addEventListener('click', () => setSidebarOpen(false));
         });
     }
+
+    // Dashboard notification bell dropdown.
+    document.querySelectorAll('[data-notif]').forEach((root) => {
+        const toggle = root.querySelector('[data-notif-toggle]');
+        const panel = root.querySelector('[data-notif-panel]');
+        if (!toggle || !panel) {
+            return;
+        }
+
+        const setNotifOpen = (open) => {
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+
+        toggle.addEventListener('click', (event) => {
+            event.stopPropagation();
+            setNotifOpen(panel.hidden);
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!panel.hidden && !root.contains(event.target)) {
+                setNotifOpen(false);
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !panel.hidden) {
+                setNotifOpen(false);
+                toggle.focus();
+            }
+        });
+    });
 
     // Handyman profile inline edit panel and documents View All toggle.
     const editPanel = document.getElementById('profile-edit-panel');
@@ -584,18 +664,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    const crPhotoInput = document.getElementById('cr-photo-input');
-    const crPhotoSlots = document.getElementById('cr-photo-slots');
-    if (crPhotoInput && crPhotoSlots) {
-        crPhotoInput.addEventListener('change', () => {
-            const slots = crPhotoSlots.querySelectorAll('.cr-photo-slot');
-            const files = Array.from(crPhotoInput.files || []).slice(0, slots.length);
+    const crMediaInput = document.getElementById('cr-media-input');
+    const crMediaSlots = document.getElementById('cr-media-slots');
+    if (crMediaInput && crMediaSlots) {
+        crMediaInput.addEventListener('change', () => {
+            const slots = crMediaSlots.querySelectorAll('.cr-media-slot');
+            const files = Array.from(crMediaInput.files || []).slice(0, slots.length);
             slots.forEach((slot, index) => {
                 const file = files[index];
-                if (file && file.type.startsWith('image/')) {
+                if (!file) return;
+                if (file.type.startsWith('image/')) {
                     const reader = new FileReader();
                     reader.onload = (e) => {
-                        slot.innerHTML = `<img src="${e.target.result}" alt="Selected issue photo">`;
+                        slot.innerHTML = `<img src="${e.target.result}" alt="Selected issue media">`;
+                    };
+                    reader.readAsDataURL(file);
+                } else if (file.type.startsWith('video/')) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        slot.innerHTML = `<video src="${e.target.result}" muted playsinline alt="Selected issue media"></video>`;
                     };
                     reader.readAsDataURL(file);
                 } else {

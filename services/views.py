@@ -1,41 +1,37 @@
-import os
+import uuid
 from decimal import Decimal, InvalidOperation
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import HandymanProfile
 
-from paymentsnp import Paymentsnp, to_paisa, Webhook, SignatureVerificationError
+from .esewa import (
+    EsewaVerificationError,
+    build_esewa_form_payload,
+    verify_and_complete_esewa_payment,
+)
 
 from .forms import ServiceRequestForm
 from .geo import haversine_km
-from .models import Bid, Payment, ServiceRequest
+from .models import Bid, Payment, Review, ServiceRequest
 from .services import (
-    accept_bid,
-    accept_counter_offer,
+    accept_estimate,
     accept_request,
-    arrive_request,
-    auto_assign_request,
     cancel_request,
     complete_request,
-    counter_offer_bid,
-    expire_bids,
     hold_payment,
-    place_bid,
+    place_estimate,
     release_payment,
     reject_bid,
-    reject_counter_offer,
     start_request,
+    submit_review,
     withdraw_bid,
 )
 
@@ -76,10 +72,10 @@ def home_view(request):
             {'name': 'Computer Repair', 'icon': 'computer', 'slug': 'Computer Repair'},
         ],
         'featured_services': [
-            {'name': 'Tap & Mixer Repair', 'category': 'Plumbing', 'price': 'From Rs 350', 'meta': 'Leakage / fitting'},
-            {'name': 'Electrical Inspection', 'category': 'Electrical', 'price': 'From Rs 500', 'meta': 'Safety check'},
+            {'name': 'Tap & Mixer Repair', 'category': 'Plumbing', 'price': 'From NRs. 350', 'meta': 'Leakage / fitting'},
+            {'name': 'Electrical Inspection', 'category': 'Electrical', 'price': 'From NRs. 500', 'meta': 'Safety check'},
             {'name': 'Furniture Repair', 'category': 'Carpentry', 'price': 'Custom quote', 'meta': 'Doors / cabinets'},
-            {'name': 'Computer Repair', 'category': 'Computer Repair', 'price': 'From Rs 300', 'meta': 'Laptop / desktop'},
+            {'name': 'Computer Repair', 'category': 'Computer Repair', 'price': 'From NRs. 300', 'meta': 'Laptop / desktop'},
         ],
     }
 
@@ -124,29 +120,12 @@ def home_view(request):
                     )
                 )
 
-            open_requests_map_data = [
-                {
-                    'id': req.pk,
-                    'title': req.title,
-                    'skill_type': req.skill_type,
-                    'location_text': req.location_text,
-                    'preferred_date': req.preferred_date.isoformat(),
-                    'distance_km': req.distance_km,
-                    'latitude': req.latitude,
-                    'longitude': req.longitude,
-                    'detail_url': reverse('services:request_detail', args=[req.pk]),
-                }
-                for req in open_requests
-                if _has_coordinates(req)
-            ]
-
             my_jobs = list(
                 ServiceRequest.objects.filter(assigned_handyman=profile)
                 .select_related('customer')
             )
             active_statuses = {
                 ServiceRequest.Status.ASSIGNED,
-                ServiceRequest.Status.ARRIVED,
                 ServiceRequest.Status.IN_PROGRESS,
             }
             accepted_jobs = [job for job in my_jobs if job.status in active_statuses]
@@ -160,20 +139,9 @@ def home_view(request):
                     'handyman_profile': profile,
                     'handyman_specialty': handyman_specialty,
                     'open_requests_count': len(open_requests),
-                    'handyman_has_coords': handyman_has_coords,
-                    'handyman_coords': (
-                        {
-                            'latitude': profile.latitude,
-                            'longitude': profile.longitude,
-                            'location': profile.location or 'Your location',
-                        }
-                        if handyman_has_coords
-                        else None
-                    ),
                     'skill_filter': skill_filter,
                     'skill_suggestions': _build_skill_suggestions(profile),
                     'open_requests': open_requests,
-                    'open_requests_map_data': open_requests_map_data,
                     'my_jobs': my_jobs,
                     'accepted_jobs': accepted_jobs,
                     'active_jobs_count': len(accepted_jobs),
@@ -182,7 +150,7 @@ def home_view(request):
         else:
             my_requests = list(
                 ServiceRequest.objects.filter(customer=request.user)
-                .select_related('assigned_handyman__user')
+                .select_related('assigned_handyman__user', 'review')
             )
             pending_requests = [
                 req for req in my_requests
@@ -201,6 +169,7 @@ def home_view(request):
     return render(request, 'services/home.html', context)
 
 
+@login_required
 def request_detail_view(request, pk: int):
     """Show full details and a Leaflet map for a single ServiceRequest."""
     service_request = get_object_or_404(
@@ -209,7 +178,7 @@ def request_detail_view(request, pk: int):
     )
 
     is_owner = service_request.customer_id == request.user.id
-    if request.user.is_handyman:
+    if request.user.is_authenticated and request.user.is_handyman:
         profile, _ = HandymanProfile.objects.get_or_create(user=request.user)
         can_view = (
             service_request.status == ServiceRequest.Status.OPEN
@@ -248,9 +217,16 @@ def request_detail_view(request, pk: int):
         else None
     )
 
-    has_successful_payment = service_request.payments.filter(
-        status=Payment.Status.SUCCESS
-    ).exists()
+    payment = (
+        service_request.payments.filter(
+            status__in=[Payment.Status.HELD, Payment.Status.SUCCESS]
+        )
+        .order_by('-created_at')
+        .first()
+    )
+
+    has_successful_payment = payment is not None
+    review = Review.objects.filter(request=service_request).first()
 
     return render(
         request,
@@ -260,6 +236,8 @@ def request_detail_view(request, pk: int):
             'distance_km': distance_km,
             'request_coords': request_coords,
             'has_successful_payment': has_successful_payment,
+            'payment': payment,
+            'review': review,
         },
     )
 
@@ -333,20 +311,6 @@ def start_request_view(request, pk: int):
     return redirect('services:home')
 
 
-@login_required
-@require_POST
-def arrive_request_view(request, pk: int):
-    """Mark an assigned service request as arrived via the service layer."""
-    service_request = get_object_or_404(ServiceRequest, pk=pk)
-    try:
-        arrive_request(request_id=service_request.pk, handyman=request.user)
-        messages.success(request, f'Arrived at "{service_request.title}".')
-    except ValidationError as exc:
-        messages.warning(request, str(exc))
-    except PermissionDenied as exc:
-        messages.error(request, str(exc))
-    return redirect('services:home')
-
 
 @login_required
 @require_POST
@@ -380,20 +344,20 @@ def cancel_request_view(request, pk: int):
 
 @login_required
 @require_POST
-def place_bid_view(request, pk: int):
-    """Place a bid on an OPEN service request."""
+def place_estimate_view(request, pk: int):
+    """Place an estimate on an OPEN service request."""
     service_request = get_object_or_404(ServiceRequest, pk=pk)
     price = request.POST.get('price', '').strip()
-    message = request.POST.get('message', '').strip()
+    reasoning = request.POST.get('reasoning', '').strip()
 
     try:
-        place_bid(
+        bid = place_estimate(
             request_id=service_request.pk,
             handyman=request.user,
             price=price,
-            message=message,
+            reasoning=reasoning,
         )
-        messages.success(request, f'Your bid of {price} has been placed.')
+        messages.success(request, f'Your estimate of NRs. {bid.price} has been submitted.')
     except ValidationError as exc:
         messages.warning(request, str(exc))
     except PermissionDenied as exc:
@@ -403,15 +367,15 @@ def place_bid_view(request, pk: int):
 
 @login_required
 @require_POST
-def accept_bid_view(request, bid_id: int):
-    """Accept a bid and assign the handyman to the request."""
+def accept_estimate_view(request, bid_id: int):
+    """Accept an estimate and assign the handyman to the request."""
     bid = get_object_or_404(Bid, pk=bid_id)
     service_request = bid.request
     try:
-        accept_bid(bid_id=bid_id, customer=request.user)
+        sr = accept_estimate(bid_id=bid_id, customer=request.user)
         messages.success(
             request,
-            f'Bid accepted. "{service_request.title}" is now assigned.',
+            f'Estimate accepted. "{service_request.title}" is now assigned.',
         )
     except ValidationError as exc:
         messages.warning(request, str(exc))
@@ -423,12 +387,12 @@ def accept_bid_view(request, bid_id: int):
 @login_required
 @require_POST
 def withdraw_bid_view(request, bid_id: int):
-    """Withdraw a pending bid."""
+    """Withdraw a pending estimate."""
     bid = get_object_or_404(Bid, pk=bid_id)
     service_request = bid.request
     try:
         withdraw_bid(bid_id=bid_id, handyman=request.user)
-        messages.success(request, 'Your bid has been withdrawn.')
+        messages.success(request, 'Your estimate has been withdrawn.')
     except ValidationError as exc:
         messages.warning(request, str(exc))
     except PermissionDenied as exc:
@@ -439,73 +403,12 @@ def withdraw_bid_view(request, bid_id: int):
 @login_required
 @require_POST
 def reject_bid_view(request, bid_id: int):
-    """Reject a pending bid."""
+    """Reject a pending estimate."""
     bid = get_object_or_404(Bid, pk=bid_id)
     service_request = bid.request
     try:
         reject_bid(bid_id=bid_id, customer=request.user)
-        messages.success(request, 'Bid rejected.')
-    except ValidationError as exc:
-        messages.warning(request, str(exc))
-    except PermissionDenied as exc:
-        messages.error(request, str(exc))
-    return redirect('services:request_detail', pk=service_request.pk)
-
-
-@login_required
-@require_POST
-def counter_offer_bid_view(request, bid_id: int):
-    """Customer makes a counter-offer on a bid."""
-    bid = get_object_or_404(Bid, pk=bid_id)
-    service_request = bid.request
-    counter_price = request.POST.get('counter_price', '').strip()
-    message = request.POST.get('message', '').strip()
-
-    try:
-        counter_offer_bid(
-            bid_id=bid_id,
-            customer=request.user,
-            counter_price=counter_price,
-            message=message,
-        )
-        messages.success(request, f'Counter-offer of {counter_price} sent.')
-    except ValidationError as exc:
-        messages.warning(request, str(exc))
-    except PermissionDenied as exc:
-        messages.error(request, str(exc))
-    return redirect('services:request_detail', pk=service_request.pk)
-
-
-@login_required
-@require_POST
-def accept_counter_offer_view(request, bid_id: int):
-    """Handyman accepts a customer's counter-offer."""
-    bid = get_object_or_404(Bid, pk=bid_id)
-    service_request = bid.request
-
-    try:
-        updated_bid = accept_counter_offer(bid_id=bid_id, handyman=request.user)
-        messages.success(
-            request,
-            f'Counter-offer accepted. Bid price is now {updated_bid.active_price}.',
-        )
-    except ValidationError as exc:
-        messages.warning(request, str(exc))
-    except PermissionDenied as exc:
-        messages.error(request, str(exc))
-    return redirect('services:request_detail', pk=service_request.pk)
-
-
-@login_required
-@require_POST
-def reject_counter_offer_view(request, bid_id: int):
-    """Handyman rejects a customer's counter-offer."""
-    bid = get_object_or_404(Bid, pk=bid_id)
-    service_request = bid.request
-
-    try:
-        reject_counter_offer(bid_id=bid_id, handyman=request.user)
-        messages.success(request, 'Counter-offer rejected. Bid returned to pending.')
+        messages.success(request, 'Estimate rejected.')
     except ValidationError as exc:
         messages.warning(request, str(exc))
     except PermissionDenied as exc:
@@ -549,17 +452,19 @@ def release_payment_view(request, payment_id: int):
 
 @login_required
 @require_POST
-def auto_assign_request_view(request, pk: int):
-    """Auto-assign the nearest available handyman to an OPEN request."""
+def submit_review_view(request, pk: int):
+    """Submit a customer review for a completed service request."""
     service_request = get_object_or_404(ServiceRequest, pk=pk)
     try:
-        auto_assign_request(request_id=service_request.pk)
-        messages.success(
-            request,
-            f'Request auto-assigned to the nearest available handyman.',
+        submit_review(
+            request_id=service_request.pk,
+            customer=request.user,
+            rating=request.POST.get('rating'),
+            comment=request.POST.get('comment', ''),
         )
+        messages.success(request, 'Thank you for reviewing your handyman!')
     except ValidationError as exc:
-        messages.warning(request, str(exc))
+        messages.error(request, str(exc))
     except PermissionDenied as exc:
         messages.error(request, str(exc))
     return redirect('services:request_detail', pk=service_request.pk)
@@ -596,8 +501,9 @@ def _request_payment_amount(request_obj: ServiceRequest) -> Decimal | None:
 
 
 @login_required
+@require_POST
 def payment_initiate(request, pk: int):
-    """Initiate an eSewa checkout session for an ASSIGNED ServiceRequest."""
+    """Initiate a direct eSewa ePay v2 checkout for an ASSIGNED or COMPLETED request."""
     request_obj = get_object_or_404(
         ServiceRequest.objects.select_related('assigned_handyman__user', 'customer'),
         pk=pk,
@@ -607,18 +513,13 @@ def payment_initiate(request, pk: int):
         messages.error(request, 'You are not the customer for this request.')
         return redirect('services:request_detail', pk=request_obj.pk)
 
-    if request_obj.status != ServiceRequest.Status.ASSIGNED:
-        messages.error(request, 'Payment is only available for assigned requests.')
+    if request_obj.status not in (ServiceRequest.Status.ASSIGNED, ServiceRequest.Status.COMPLETED):
+        messages.error(request, 'Payment is only available for assigned or completed requests.')
         return redirect('services:request_detail', pk=request_obj.pk)
 
     amount = _request_payment_amount(request_obj)
     if amount is None:
         messages.error(request, 'No payable amount is set for this request yet.')
-        return redirect('services:request_detail', pk=request_obj.pk)
-
-    api_key = getattr(settings, "PAYMENTSNP_API_KEY", "") or os.environ.get("PAYMENTSNP_API_KEY")
-    if not api_key:
-        messages.error(request, 'Payment gateway is not configured.')
         return redirect('services:request_detail', pk=request_obj.pk)
 
     existing_success = request_obj.payments.filter(status__in=[Payment.Status.SUCCESS, Payment.Status.HELD]).first()
@@ -632,79 +533,48 @@ def payment_initiate(request, pk: int):
         amount=amount,
         status=Payment.Status.PENDING,
     )
+    transaction_uuid = f'REQ-{request_obj.pk}-{payment.pk}-{uuid.uuid4().hex[:8]}'
+    payment.session_id = transaction_uuid
+    payment.save(update_fields=['session_id', 'updated_at'])
 
-    client = Paymentsnp(api_key=api_key)
-    try:
-        session = client.checkout.sessions.create({
-            "order_id": f"REQ-{request_obj.pk}-{payment.pk}",
-            "amount_minor": to_paisa(str(payment.amount)),
-            "currency": "NPR",
-            "customer": {
-                "email": request.user.email,
-                "name": request.user.get_full_name() or request.user.username,
-            },
-            "success_url": request.build_absolute_uri(reverse('services:payment_callback')),
-            "cancel_url": request.build_absolute_uri(reverse('services:request_detail', args=[request_obj.pk])),
-        }, idempotency_key=f"checkout-{payment.pk}")
-    except Exception:
-        payment.status = Payment.Status.FAILED
-        payment.save(update_fields=["status", "updated_at"])
-        messages.error(request, 'Failed to start payment checkout. Please try again.')
-        return redirect('services:request_detail', pk=request_obj.pk)
+    success_url = request.build_absolute_uri(reverse('services:payment_callback'))
+    failure_url = request.build_absolute_uri(reverse('services:payment_failure', args=[payment.pk]))
+    payload = build_esewa_form_payload(
+        transaction_uuid=transaction_uuid,
+        amount=payment.amount,
+        success_url=success_url,
+        failure_url=failure_url,
+    )
 
-    payment.session_id = session.get("id", "")
-    payment.save(update_fields=["session_id", "updated_at"])
-
-    checkout_url = session.get("checkout_url")
-    if not checkout_url:
-        payment.status = Payment.Status.FAILED
-        payment.save(update_fields=["status", "updated_at"])
-        messages.error(request, 'Failed to create checkout session.')
-        return redirect('services:request_detail', pk=request_obj.pk)
-
-    return redirect(checkout_url)
+    return render(request, 'services/esewa_redirect.html', {
+        'payment': payment,
+        'service_request': request_obj,
+        'form_url': payload['form_url'],
+        'form_fields': payload['fields'],
+    })
 
 
-@csrf_exempt
+@require_GET
 def payment_callback(request):
-    """Webhook/callback endpoint for paymentsnp eSewa events."""
-    if request.method != "POST":
-        return HttpResponse(status=405)
-
+    """Handle eSewa ePay v2 success redirect and verify the transaction."""
+    encoded_data = request.GET.get('data', '')
     try:
-        event = Webhook.verify(
-            request.body,
-            request.headers.get("Paymentnp-Signature"),
-            tolerance=300,
-        )
-    except SignatureVerificationError:
-        return HttpResponse(status=400)
+        payment = verify_and_complete_esewa_payment(encoded_data)
+    except EsewaVerificationError as exc:
+        messages.error(request, str(exc))
+        return redirect('services:home')
 
-    event_type = event.get("type", "")
+    messages.success(request, f'eSewa payment of NRs. {payment.amount} verified successfully.')
+    return redirect('services:request_detail', pk=payment.request_id)
 
-    if event_type == "payment.succeeded":
-        data = event.get("data", {}) or {}
-        order_id = data.get("order_id", "")
-        session_data = data.get("session", {})
-        session_id = session_data.get("id", "") if isinstance(session_data, dict) else ""
-        transaction_id = data.get("transaction_id", "") or data.get("id", "")
 
-        payment = None
-        if order_id:
-            parts = order_id.split("-")
-            if len(parts) >= 3:
-                try:
-                    payment_pk = int(parts[-1])
-                    payment = Payment.objects.filter(pk=payment_pk).first()
-                except ValueError:
-                    payment = None
-        if payment is None and session_id:
-            payment = Payment.objects.filter(session_id=session_id).first()
-
-        if payment is not None and payment.status != Payment.Status.SUCCESS:
-            payment.status = Payment.Status.SUCCESS
-            if transaction_id:
-                payment.transaction_id = transaction_id
-            payment.save(update_fields=["status", "transaction_id"])
-
-    return HttpResponse(status=200)
+@login_required
+@require_GET
+def payment_failure(request, payment_id: int):
+    """Handle eSewa ePay v2 failure or cancellation redirect."""
+    payment = get_object_or_404(Payment.objects.select_related('request'), pk=payment_id)
+    if payment.request.customer_id == request.user.id and payment.status == Payment.Status.PENDING:
+        payment.status = Payment.Status.FAILED
+        payment.save(update_fields=['status', 'updated_at'])
+    messages.error(request, 'eSewa payment was cancelled or failed. You can try again.')
+    return redirect('services:request_detail', pk=payment.request_id)

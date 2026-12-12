@@ -9,22 +9,13 @@ ALLOWED_TRANSITIONS = {
         ServiceRequest.Status.CANCELLED,
     ],
     ServiceRequest.Status.ASSIGNED: [
-        ServiceRequest.Status.ARRIVED,
         ServiceRequest.Status.IN_PROGRESS,
-        ServiceRequest.Status.CANCELLED,
-    ],
-    ServiceRequest.Status.ARRIVED: [
-        ServiceRequest.Status.IN_PROGRESS,
-        ServiceRequest.Status.COMPLETED,
         ServiceRequest.Status.CANCELLED,
     ],
     ServiceRequest.Status.IN_PROGRESS: [
         ServiceRequest.Status.COMPLETED,
     ],
-    ServiceRequest.Status.COMPLETED: [
-        ServiceRequest.Status.REVIEWED,
-    ],
-    ServiceRequest.Status.REVIEWED: [],
+    ServiceRequest.Status.COMPLETED: [],
     ServiceRequest.Status.CANCELLED: [],
 }
 

@@ -38,9 +38,10 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
     'accounts',
     'services',
-    'reviews',
+    'api',
 ]
 
 MIDDLEWARE = [
@@ -66,6 +67,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'django.template.context_processors.media',
+                'sewalink.context_processors.support_contact',
             ],
         },
     },
@@ -150,8 +152,28 @@ CSRF_COOKIE_SECURE = not DEBUG
 # Trusted origins for CSRF (localhost development)
 CSRF_TRUSTED_ORIGINS = ['http://127.0.0.1:8000', 'http://localhost:8000']
 
-# eSewa / paymentsnp configuration
-PAYMENTSNP_API_KEY = os.environ.get("PAYMENTSNP_API_KEY", "")
+# eSewa ePay v2 configuration
+ESEWA_ENV = os.environ.get("ESEWA_ENV", "sandbox").lower()
+ESEWA_MERCHANT_CODE = os.environ.get("ESEWA_MERCHANT_CODE", "EPAYTEST")
+ESEWA_SECRET_KEY = os.environ.get("ESEWA_SECRET_KEY", "8gBm/:&EnhH.1/q")
+ESEWA_VERIFY_STATUS_API = os.environ.get("ESEWA_VERIFY_STATUS_API", "true").lower() in ("1", "true", "yes")
+
+# Customer support contact shown in the floating "Need Help?" widget.
+SUPPORT_EMAIL = os.environ.get("SEWALINK_SUPPORT_EMAIL", "support@sewalink.com")
+SUPPORT_PHONE = os.environ.get("SEWALINK_SUPPORT_PHONE", "")
+
+# Django REST Framework
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+        'rest_framework.authentication.BasicAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

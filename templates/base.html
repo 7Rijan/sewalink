@@ -19,7 +19,8 @@
             }
         })();
     </script>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=75">
+    <link rel="icon" type="image/png" href="{% static 'images/sewalink-mark.png' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=104">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -28,9 +29,7 @@
         <div class="container navbar-inner">
             <a href="{% url 'services:home' %}" class="brand" aria-label="SewaLink home">
                 <span class="brand-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                    </svg>
+                    <img src="{% static 'images/sewalink-mark.png' %}" alt="" class="brand-logo-img">
                 </span>
                 <span class="brand-text">SewaLink</span>
             </a>
@@ -68,6 +67,7 @@
                         <a href="{% url 'services:home' %}#for-providers" class="nav-link">For Providers</a>
                         <a href="{% url 'services:home' %}#faq" class="nav-link">FAQ</a>
                     {% endif %}
+                    <a href="mailto:{{ support_email }}?subject=SewaLink%20support%20request" class="nav-link" aria-label="Need help? Contact support">Need Help?</a>
                 </div>
 
                 <div class="nav-actions">
@@ -138,7 +138,7 @@
     </footer>
     {% endif %}
 
-    <script src="{% static 'js/main.js' %}?v=18"></script>
+    <script src="{% static 'js/main.js' %}?v=24"></script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

@@ -1,3 +1,5 @@
+import base64
+import json
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -7,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import HandymanProfile, User
+from services.esewa import generate_esewa_signature
 from services.models import Bid, Payment, ServiceRequest
 from services.services import hold_payment, release_payment
 
@@ -30,7 +33,7 @@ class EscrowTests(TestCase):
             title='Fix leaking pipe',
             description='Kitchen sink is dripping.',
             location_text='Jhamsikhel',
-            preferred_date=timezone.now().date() + timezone.timedelta(days=1),
+            preferred_date_from=timezone.now().date() + timezone.timedelta(days=1),
             status=ServiceRequest.Status.COMPLETED,
             assigned_handyman=self.handyman_profile,
             completed_at=timezone.now(),
@@ -60,7 +63,7 @@ class EscrowTests(TestCase):
             title='Fix leaking pipe',
             description='Kitchen sink is dripping.',
             location_text='Jhamsikhel',
-            preferred_date=timezone.now().date() + timezone.timedelta(days=1),
+            preferred_date_from=timezone.now().date() + timezone.timedelta(days=1),
             status=ServiceRequest.Status.OPEN,
             assigned_handyman=self.handyman_profile,
         )
@@ -84,7 +87,7 @@ class EscrowTests(TestCase):
             title='Fix leaking pipe',
             description='Kitchen sink is dripping.',
             location_text='Jhamsikhel',
-            preferred_date=timezone.now().date() + timezone.timedelta(days=1),
+            preferred_date_from=timezone.now().date() + timezone.timedelta(days=1),
             status=ServiceRequest.Status.COMPLETED,
             assigned_handyman=self.handyman_profile,
             completed_at=timezone.now(),
@@ -121,7 +124,12 @@ class EscrowTests(TestCase):
         with self.assertRaises(ValidationError):
             release_payment(payment_id=payment.pk, customer=self.customer)
 
-@override_settings(PAYMENTSNP_API_KEY='test-key')
+@override_settings(
+    ESEWA_ENV='sandbox',
+    ESEWA_MERCHANT_CODE='EPAYTEST',
+    ESEWA_SECRET_KEY='8gBm/:&EnhH.1/q',
+    ESEWA_VERIFY_STATUS_API=True,
+)
 class PaymentInitiationTests(TestCase):
     def setUp(self):
         self.customer = User.objects.create_user(
@@ -150,7 +158,7 @@ class PaymentInitiationTests(TestCase):
             'title': 'Paint room',
             'description': 'Need painting.',
             'location_text': 'Kathmandu',
-            'preferred_date': timezone.now().date() + timezone.timedelta(days=1),
+            'preferred_date_from': timezone.now().date() + timezone.timedelta(days=1),
             'status': ServiceRequest.Status.ASSIGNED,
             'assigned_handyman': self.handyman_profile,
             'initial_price': Decimal('1500.00'),
@@ -158,8 +166,11 @@ class PaymentInitiationTests(TestCase):
         defaults.update(kwargs)
         return ServiceRequest.objects.create(**defaults)
 
-    @patch('services.views.Paymentsnp')
-    def test_payment_initiate_uses_accepted_bid_amount_and_namespaced_urls(self, mock_paymentsnp):
+    def _encode_esewa_callback(self, payload: dict) -> str:
+        raw = json.dumps(payload).encode('utf-8')
+        return base64.b64encode(raw).decode('utf-8')
+
+    def test_payment_initiate_renders_signed_esewa_form_with_accepted_bid(self):
         req = self._create_assigned_request(initial_price=Decimal('1500.00'))
         Bid.objects.create(
             request=req,
@@ -167,35 +178,38 @@ class PaymentInitiationTests(TestCase):
             price=Decimal('2200.00'),
             status=Bid.Status.ACCEPTED,
         )
-        session = {'id': 'sess_123', 'checkout_url': 'https://pay.example/checkout'}
-        mock_paymentsnp.return_value.checkout.sessions.create.return_value = session
 
         self.client.force_login(self.customer)
         response = self.client.post(reverse('services:payment_initiate', args=[req.pk]))
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response['Location'], 'https://pay.example/checkout')
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'services/esewa_redirect.html')
         payment = Payment.objects.get(request=req)
         self.assertEqual(payment.amount, Decimal('2200.00'))
-        self.assertEqual(payment.session_id, 'sess_123')
-        _, kwargs = mock_paymentsnp.return_value.checkout.sessions.create.call_args
-        payload = mock_paymentsnp.return_value.checkout.sessions.create.call_args.args[0]
-        self.assertIn('/payment/callback/', payload['success_url'])
-        self.assertIn(f'/requests/{req.pk}/', payload['cancel_url'])
-        self.assertEqual(kwargs['idempotency_key'], f'checkout-{payment.pk}')
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertTrue(payment.session_id.startswith(f'REQ-{req.pk}-{payment.pk}-'))
 
-    @patch('services.views.Paymentsnp')
-    def test_payment_initiate_falls_back_to_initial_price(self, mock_paymentsnp):
+        form_fields = response.context['form_fields']
+        self.assertEqual(response.context['form_url'], 'https://rc-epay.esewa.com.np/api/epay/main/v2/form')
+        self.assertEqual(form_fields['total_amount'], '2200.00')
+        self.assertEqual(form_fields['product_code'], 'EPAYTEST')
+        self.assertEqual(form_fields['transaction_uuid'], payment.session_id)
+        self.assertIn('/payment/callback/', form_fields['success_url'])
+        self.assertIn(f'/payment/{payment.pk}/failure/', form_fields['failure_url'])
+
+        expected_msg = f'total_amount=2200.00,transaction_uuid={payment.session_id},product_code=EPAYTEST'
+        self.assertEqual(
+            form_fields['signature'],
+            generate_esewa_signature(expected_msg, '8gBm/:&EnhH.1/q'),
+        )
+
+    def test_payment_initiate_falls_back_to_initial_price(self):
         req = self._create_assigned_request(initial_price=Decimal('1800.00'))
-        mock_paymentsnp.return_value.checkout.sessions.create.return_value = {
-            'id': 'sess_456',
-            'checkout_url': 'https://pay.example/checkout2',
-        }
 
         self.client.force_login(self.customer)
         response = self.client.post(reverse('services:payment_initiate', args=[req.pk]))
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         payment = Payment.objects.get(request=req)
         self.assertEqual(payment.amount, Decimal('1800.00'))
 
@@ -209,3 +223,111 @@ class PaymentInitiationTests(TestCase):
 
         self.assertRedirects(response, reverse('services:request_detail', args=[req.pk]))
         self.assertFalse(Payment.objects.filter(request=req).exists())
+
+    @patch('services.esewa.check_esewa_transaction_status')
+    def test_payment_callback_verifies_signature_and_marks_success(self, mock_status):
+        req = self._create_assigned_request(initial_price=Decimal('1500.00'))
+        payment = Payment.objects.create(
+            request=req,
+            provider=Payment.Provider.ESEWA,
+            amount=Decimal('1500.00'),
+            status=Payment.Status.PENDING,
+            session_id=f'REQ-{req.pk}-1-abc12345',
+        )
+        mock_status.return_value = {'status': 'COMPLETE', 'ref_id': 'ESW-REF-999'}
+
+        payload = {
+            'transaction_code': '0007XYZ',
+            'status': 'COMPLETE',
+            'total_amount': '1500.0',
+            'transaction_uuid': payment.session_id,
+            'product_code': 'EPAYTEST',
+            'signed_field_names': 'transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names',
+        }
+        msg = ','.join(f'{k}={payload[k]}' for k in payload['signed_field_names'].split(','))
+        payload['signature'] = generate_esewa_signature(msg, '8gBm/:&EnhH.1/q')
+
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse('services:payment_callback'), {'data': self._encode_esewa_callback(payload)})
+
+        self.assertRedirects(response, reverse('services:request_detail', args=[req.pk]))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(payment.transaction_id, '0007XYZ')
+        mock_status.assert_called_once()
+
+    def test_payment_callback_rejects_tampered_signature(self):
+        req = self._create_assigned_request(initial_price=Decimal('1500.00'))
+        payment = Payment.objects.create(
+            request=req,
+            provider=Payment.Provider.ESEWA,
+            amount=Decimal('1500.00'),
+            status=Payment.Status.PENDING,
+            session_id=f'REQ-{req.pk}-1-tamper12',
+        )
+        payload = {
+            'transaction_code': '0007XYZ',
+            'status': 'COMPLETE',
+            'total_amount': '1500.00',
+            'transaction_uuid': payment.session_id,
+            'product_code': 'EPAYTEST',
+            'signed_field_names': 'transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names',
+            'signature': 'invalid-signature',
+        }
+
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse('services:payment_callback'), {'data': self._encode_esewa_callback(payload)})
+
+        self.assertRedirects(response, reverse('services:home'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+
+    def test_payment_failure_marks_pending_payment_failed(self):
+        req = self._create_assigned_request(initial_price=Decimal('1500.00'))
+        payment = Payment.objects.create(
+            request=req,
+            provider=Payment.Provider.ESEWA,
+            amount=Decimal('1500.00'),
+            status=Payment.Status.PENDING,
+            session_id=f'REQ-{req.pk}-1-fail1234',
+        )
+
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse('services:payment_failure', args=[payment.pk]))
+
+        self.assertRedirects(response, reverse('services:request_detail', args=[req.pk]))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+
+    @patch('services.esewa.check_esewa_transaction_status')
+    def test_api_payment_initiate_and_verify(self, mock_status):
+        req = self._create_assigned_request(initial_price=Decimal('1500.00'))
+        mock_status.return_value = {'status': 'COMPLETE', 'ref_id': 'API-REF-1'}
+
+        self.client.force_login(self.customer)
+        init_resp = self.client.post(f'/api/v1/requests/{req.pk}/payments/initiate/')
+        self.assertEqual(init_resp.status_code, 201)
+        data = init_resp.json()
+        self.assertEqual(data['form_url'], 'https://rc-epay.esewa.com.np/api/epay/main/v2/form')
+        tx_uuid = data['form_fields']['transaction_uuid']
+
+        payload = {
+            'transaction_code': 'API001',
+            'status': 'COMPLETE',
+            'total_amount': '1500.00',
+            'transaction_uuid': tx_uuid,
+            'product_code': 'EPAYTEST',
+            'signed_field_names': 'transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names',
+        }
+        msg = ','.join(f'{k}={payload[k]}' for k in payload['signed_field_names'].split(','))
+        payload['signature'] = generate_esewa_signature(msg, '8gBm/:&EnhH.1/q')
+
+        verify_resp = self.client.post(
+            f'/api/v1/requests/{req.pk}/payments/verify/',
+            {'data': self._encode_esewa_callback(payload)},
+            format='json',
+        )
+        self.assertEqual(verify_resp.status_code, 200)
+        payment = Payment.objects.get(session_id=tx_uuid)
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(payment.transaction_id, 'API001')

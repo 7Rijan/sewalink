@@ -1,12 +1,45 @@
+from decimal import Decimal, InvalidOperation
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Avg
 from django.utils import timezone
 
-from .geo import haversine_km
-from .models import Bid, Payment, ServiceRequest
+from .models import Bid, Payment, Review, ServiceRequest
 from .state_machine import ALLOWED_TRANSITIONS
 
-BID_EXPIRY_HOURS = 24
+MAX_MONEY_AMOUNT = Decimal('99999999.99')
+MAX_BID_REASONING_LENGTH = 500
+MAX_REVIEW_COMMENT_LENGTH = 1000
+
+
+def _clean_money(raw, label: str) -> Decimal:
+    """Parse and validate a monetary input from a form or API payload."""
+    try:
+        value = Decimal(str(raw).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValidationError(f'Enter a valid {label}.')
+
+    if not value.is_finite():
+        raise ValidationError(f'Enter a valid {label}.')
+    if value <= 0:
+        raise ValidationError(f'The {label} must be greater than zero.')
+    if value > MAX_MONEY_AMOUNT:
+        raise ValidationError(f'The {label} is too large.')
+
+    if value.as_tuple().exponent < -2:
+        value = value.quantize(Decimal('0.01'))
+    return value
+
+
+def _clean_reasoning(raw, label: str = 'reasoning') -> str:
+    """Normalize and length-limit an optional handyman reasoning note."""
+    reasoning = (raw or '').strip()
+    if len(reasoning) > MAX_BID_REASONING_LENGTH:
+        raise ValidationError(
+            f'The {label} must be {MAX_BID_REASONING_LENGTH} characters or fewer.'
+        )
+    return reasoning
 
 
 def _get_handyman_profile(handyman) -> 'HandymanProfile':
@@ -31,8 +64,6 @@ def _transition(request: ServiceRequest, new_status: str, actor, allowed_roles) 
     now = timezone.now()
     if new_status == ServiceRequest.Status.ASSIGNED:
         request.assigned_at = now
-    elif new_status == ServiceRequest.Status.ARRIVED:
-        request.arrived_at = now
     elif new_status == ServiceRequest.Status.IN_PROGRESS:
         request.started_at = now
     elif new_status == ServiceRequest.Status.COMPLETED:
@@ -77,11 +108,8 @@ def start_request(request_id: int, handyman) -> ServiceRequest:
         .get(pk=request_id)
     )
 
-    if request.status not in {
-        ServiceRequest.Status.ASSIGNED,
-        ServiceRequest.Status.ARRIVED,
-    }:
-        raise ValidationError('Only ASSIGNED or ARRIVED requests can be started.')
+    if request.status != ServiceRequest.Status.ASSIGNED:
+        raise ValidationError('Only ASSIGNED requests can be started.')
 
     if request.assigned_handyman is None or request.assigned_handyman.user_id != handyman.id:
         raise PermissionDenied('You are not the assigned handyman for this request.')
@@ -89,43 +117,21 @@ def start_request(request_id: int, handyman) -> ServiceRequest:
     return _transition(request, ServiceRequest.Status.IN_PROGRESS, handyman, {'HANDYMAN'})
 
 
-@transaction.atomic
-def arrive_request(request_id: int, handyman) -> ServiceRequest:
-    """Mark an ASSIGNED request as arrived. Sets arrived_at, transitions to ARRIVED."""
-    if handyman.role != 'HANDYMAN':
-        raise PermissionDenied('Only handyman accounts can mark arrival.')
-
-    request = (
-        ServiceRequest.objects.select_for_update()
-        .get(pk=request_id)
-    )
-
-    if request.status != ServiceRequest.Status.ASSIGNED:
-        raise ValidationError('Only ASSIGNED requests can be marked as arrived.')
-
-    if request.assigned_handyman is None or request.assigned_handyman.user_id != handyman.id:
-        raise PermissionDenied('You are not the assigned handyman for this request.')
-
-    return _transition(request, ServiceRequest.Status.ARRIVED, handyman, {'HANDYMAN'})
-
 
 @transaction.atomic
 def complete_request(request_id: int, actor) -> ServiceRequest:
-    """Complete an in-progress or arrived request.
+    """Complete an IN_PROGRESS request.
 
     Customer can complete their own request; assigned handyman can complete.
-    Allows transition from IN_PROGRESS or ARRIVED. Sets completed_at, transitions to COMPLETED.
+    Sets completed_at, transitions to COMPLETED.
     """
     request = (
         ServiceRequest.objects.select_for_update()
         .get(pk=request_id)
     )
 
-    if request.status not in {
-        ServiceRequest.Status.IN_PROGRESS,
-        ServiceRequest.Status.ARRIVED,
-    }:
-        raise ValidationError('Only IN_PROGRESS or ARRIVED requests can be completed.')
+    if request.status != ServiceRequest.Status.IN_PROGRESS:
+        raise ValidationError('Only IN_PROGRESS requests can be completed.')
 
     if actor.role == 'CUSTOMER':
         if request.customer_id != actor.id:
@@ -172,10 +178,10 @@ def cancel_request(request_id: int, actor) -> ServiceRequest:
 
 
 @transaction.atomic
-def place_bid(request_id: int, handyman, price: str, message: str = '') -> Bid:
-    """Place a bid on an OPEN request. Only HANDYMAN can bid; one bid per handyman per request."""
+def place_estimate(request_id: int, handyman, price: str, reasoning: str = '') -> Bid:
+    """Place an estimate on an OPEN request. Only HANDYMAN can estimate; one estimate per handyman per request."""
     if handyman.role != 'HANDYMAN':
-        raise PermissionDenied('Only handyman accounts can place bids.')
+        raise PermissionDenied('Only handyman accounts can place estimates.')
 
     request = (
         ServiceRequest.objects.select_for_update()
@@ -183,34 +189,30 @@ def place_bid(request_id: int, handyman, price: str, message: str = '') -> Bid:
     )
 
     if request.status != ServiceRequest.Status.OPEN:
-        raise ValidationError('Bids can only be placed on OPEN requests.')
+        raise ValidationError('Estimates can only be placed on OPEN requests.')
 
     profile = _get_handyman_profile(handyman)
 
-    expires_at = timezone.now() + timezone.timedelta(hours=BID_EXPIRY_HOURS)
+    price = _clean_money(price, 'estimate price')
+    reasoning = _clean_reasoning(reasoning)
 
     bid, created = Bid.objects.update_or_create(
         request=request,
         handyman=profile,
         defaults={
             'price': price,
-            'message': message or '',
+            'reasoning': reasoning or '',
             'status': Bid.Status.PENDING,
-            'counter_price': None,
-            'counter_message': '',
-            'counter_from_customer': False,
-            'negotiation_round': 1,
-            'expires_at': expires_at,
         },
     )
     return bid
 
 
 @transaction.atomic
-def accept_bid(bid_id: int, customer) -> ServiceRequest:
-    """Accept a bid. Assigns the handyman, transitions request to ASSIGNED, rejects other pending bids."""
+def accept_estimate(bid_id: int, customer) -> ServiceRequest:
+    """Accept an estimate. Assigns the handyman, transitions request to ASSIGNED, rejects other pending estimates."""
     if customer.role != 'CUSTOMER':
-        raise PermissionDenied('Only customers can accept bids.')
+        raise PermissionDenied('Only customers can accept estimates.')
 
     bid = (
         Bid.objects.select_for_update()
@@ -220,24 +222,21 @@ def accept_bid(bid_id: int, customer) -> ServiceRequest:
     request = bid.request
 
     if request.customer_id != customer.id:
-        raise PermissionDenied('You can only accept bids on your own requests.')
+        raise PermissionDenied('You can only accept estimates on your own requests.')
 
-    if bid.status not in {Bid.Status.PENDING, Bid.Status.COUNTERED}:
-        raise ValidationError('Only PENDING or COUNTERED bids can be accepted.')
-
-    if bid.is_expired:
-        raise ValidationError('This bid has expired and cannot be accepted.')
+    if bid.status != Bid.Status.PENDING:
+        raise ValidationError('Only PENDING estimates can be accepted.')
 
     if request.status != ServiceRequest.Status.OPEN:
         raise ValidationError('Request is no longer OPEN.')
 
-    # Accept this bid
+    # Accept this estimate
     bid.status = Bid.Status.ACCEPTED
     bid.save(update_fields=['status', 'updated_at'])
 
-    # Reject all other pending/countered bids on this request
+    # Reject all other pending bids on this request
     Bid.objects.filter(
-        request=request, status__in={Bid.Status.PENDING, Bid.Status.COUNTERED}
+        request=request, status=Bid.Status.PENDING
     ).exclude(pk=bid.pk).update(
         status=Bid.Status.REJECTED,
         updated_at=timezone.now(),
@@ -250,9 +249,9 @@ def accept_bid(bid_id: int, customer) -> ServiceRequest:
 
 @transaction.atomic
 def withdraw_bid(bid_id: int, handyman) -> Bid:
-    """Withdraw a PENDING or COUNTERED bid. Only the bidding handyman can withdraw."""
+    """Withdraw a PENDING estimate. Only the bidding handyman can withdraw."""
     if handyman.role != 'HANDYMAN':
-        raise PermissionDenied('Only handyman accounts can withdraw bids.')
+        raise PermissionDenied('Only handyman accounts can withdraw estimates.')
 
     bid = (
         Bid.objects.select_for_update()
@@ -262,10 +261,10 @@ def withdraw_bid(bid_id: int, handyman) -> Bid:
     profile = _get_handyman_profile(handyman)
 
     if bid.handyman_id != profile.id:
-        raise PermissionDenied('You can only withdraw your own bids.')
+        raise PermissionDenied('You can only withdraw your own estimates.')
 
-    if bid.status not in {Bid.Status.PENDING, Bid.Status.COUNTERED}:
-        raise ValidationError('Only PENDING or COUNTERED bids can be withdrawn.')
+    if bid.status != Bid.Status.PENDING:
+        raise ValidationError('Only PENDING estimates can be withdrawn.')
 
     bid.status = Bid.Status.WITHDRAWN
     bid.save(update_fields=['status', 'updated_at'])
@@ -274,9 +273,9 @@ def withdraw_bid(bid_id: int, handyman) -> Bid:
 
 @transaction.atomic
 def reject_bid(bid_id: int, customer) -> Bid:
-    """Reject a PENDING or COUNTERED bid. Only the request's customer can reject."""
+    """Reject a PENDING estimate. Only the request's customer can reject."""
     if customer.role != 'CUSTOMER':
-        raise PermissionDenied('Only customers can reject bids.')
+        raise PermissionDenied('Only customers can reject estimates.')
 
     bid = (
         Bid.objects.select_for_update()
@@ -284,146 +283,14 @@ def reject_bid(bid_id: int, customer) -> Bid:
     )
 
     if bid.request.customer_id != customer.id:
-        raise PermissionDenied('You can only reject bids on your own requests.')
+        raise PermissionDenied('You can only reject estimates on your own requests.')
 
-    if bid.status not in {Bid.Status.PENDING, Bid.Status.COUNTERED}:
-        raise ValidationError('Only PENDING or COUNTERED bids can be rejected.')
+    if bid.status != Bid.Status.PENDING:
+        raise ValidationError('Only PENDING estimates can be rejected.')
 
     bid.status = Bid.Status.REJECTED
     bid.save(update_fields=['status', 'updated_at'])
     return bid
-
-
-@transaction.atomic
-def counter_offer_bid(bid_id: int, customer, counter_price: str, message: str = '') -> Bid:
-    """Customer makes a counter-offer on a PENDING or COUNTERED bid.
-
-    Sets counter_price, counter_message, transitions to COUNTERED,
-    increments negotiation_round, and extends expiry.
-    """
-    if customer.role != 'CUSTOMER':
-        raise PermissionDenied('Only customers can make counter-offers.')
-
-    bid = (
-        Bid.objects.select_for_update()
-        .get(pk=bid_id)
-    )
-
-    request = bid.request
-
-    if request.customer_id != customer.id:
-        raise PermissionDenied('You can only counter offers on your own requests.')
-
-    if bid.status not in {Bid.Status.PENDING, Bid.Status.COUNTERED}:
-        raise ValidationError('Only PENDING or COUNTERED bids can be countered.')
-
-    if bid.is_expired:
-        raise ValidationError('This bid has expired and cannot be countered.')
-
-    if request.status != ServiceRequest.Status.OPEN:
-        raise ValidationError('Request is no longer OPEN.')
-
-    bid.counter_price = counter_price
-    bid.counter_message = message or ''
-    bid.counter_from_customer = True
-    bid.status = Bid.Status.COUNTERED
-    bid.negotiation_round += 1
-    bid.expires_at = timezone.now() + timezone.timedelta(hours=BID_EXPIRY_HOURS)
-    bid.save(update_fields=[
-        'counter_price', 'counter_message', 'counter_from_customer',
-        'status', 'negotiation_round', 'expires_at', 'updated_at',
-    ])
-    return bid
-
-
-@transaction.atomic
-def accept_counter_offer(bid_id: int, handyman) -> Bid:
-    """Handyman accepts the customer's counter-offer.
-
-    Sets bid price to counter_price, transitions to ACCEPTED.
-    """
-    if handyman.role != 'HANDYMAN':
-        raise PermissionDenied('Only handyman accounts can accept counter-offers.')
-
-    bid = (
-        Bid.objects.select_for_update()
-        .get(pk=bid_id)
-    )
-
-    profile = _get_handyman_profile(handyman)
-
-    if bid.handyman_id != profile.id:
-        raise PermissionDenied('You can only accept counter-offers on your own bids.')
-
-    if bid.status != Bid.Status.COUNTERED:
-        raise ValidationError('Only COUNTERED bids can be accepted.')
-
-    if bid.is_expired:
-        raise ValidationError('This counter-offer has expired.')
-
-    if bid.counter_price is None:
-        raise ValidationError('No counter-offer price to accept.')
-
-    # Accept the counter-offer: adopt customer's price
-    bid.price = bid.counter_price
-    bid.counter_from_customer = False
-    bid.counter_price = None
-    bid.counter_message = ''
-    bid.status = Bid.Status.ACCEPTED
-    bid.expires_at = None
-    bid.save(update_fields=[
-        'price', 'counter_from_customer', 'counter_price', 'counter_message',
-        'status', 'expires_at', 'updated_at',
-    ])
-    return bid
-
-
-@transaction.atomic
-def reject_counter_offer(bid_id: int, handyman) -> Bid:
-    """Handyman rejects the customer's counter-offer.
-
-    Clears the counter-offer, returns bid to PENDING with original price.
-    """
-    if handyman.role != 'HANDYMAN':
-        raise PermissionDenied('Only handyman accounts can reject counter-offers.')
-
-    bid = (
-        Bid.objects.select_for_update()
-        .get(pk=bid_id)
-    )
-
-    profile = _get_handyman_profile(handyman)
-
-    if bid.handyman_id != profile.id:
-        raise PermissionDenied('You can only reject counter-offers on your own bids.')
-
-    if bid.status != Bid.Status.COUNTERED:
-        raise ValidationError('Only COUNTERED bids can be rejected.')
-
-    # Clear counter-offer, return to PENDING
-    bid.counter_price = None
-    bid.counter_message = ''
-    bid.counter_from_customer = False
-    bid.status = Bid.Status.PENDING
-    bid.expires_at = timezone.now() + timezone.timedelta(hours=BID_EXPIRY_HOURS)
-    bid.save(update_fields=[
-        'counter_price', 'counter_message', 'counter_from_customer',
-        'status', 'expires_at', 'updated_at',
-    ])
-    return bid
-
-
-@transaction.atomic
-def expire_bids() -> int:
-    """Mark all expired PENDING/COUNTERED bids as WITHDRAWN. Returns count of expired bids."""
-    now = timezone.now()
-    expired = Bid.objects.filter(
-        status__in={Bid.Status.PENDING, Bid.Status.COUNTERED},
-        expires_at__lt=now,
-    )
-    count = expired.count()
-    expired.update(status=Bid.Status.WITHDRAWN, updated_at=now)
-    return count
 
 
 @transaction.atomic
@@ -487,54 +354,59 @@ def release_payment(payment_id: int, customer) -> Payment:
 
 
 @transaction.atomic
-def auto_assign_request(request_id: int) -> ServiceRequest:
-    """Auto-assign the nearest available handyman to an OPEN request.
+def submit_review(request_id: int, customer, rating, comment: str = '') -> Review:
+    """Create a review for a COMPLETED request and refresh the handyman's rating."""
+    if getattr(customer, 'role', None) != 'CUSTOMER':
+        raise PermissionDenied('Only customers can review handymen.')
 
-    Finds handymen who are available, have coordinates, and whose skills
-    match the request's skill_type. Picks the one with the smallest
-    haversine distance to the request location. Sets assigned_handyman,
-    assigned_at, and transitions to ASSIGNED.
-    """
-    request = (
+    service_request = (
         ServiceRequest.objects.select_for_update()
+        .select_related('assigned_handyman')
         .get(pk=request_id)
     )
 
-    if request.status != ServiceRequest.Status.OPEN:
-        raise ValidationError('Only OPEN requests can be auto-assigned.')
+    if service_request.customer_id != customer.id:
+        raise PermissionDenied('You can only review your own service requests.')
 
-    if request.latitude is None or request.longitude is None:
-        raise ValidationError('Request must have coordinates for auto-assignment.')
+    if service_request.status != ServiceRequest.Status.COMPLETED:
+        raise ValidationError(
+            'You can review a handyman only after the job is completed.'
+        )
 
-    from accounts.models import HandymanProfile
+    handyman = service_request.assigned_handyman
+    if handyman is None:
+        raise ValidationError('This request does not have an assigned handyman.')
 
-    handymen = HandymanProfile.objects.filter(
-        is_available=True,
-        latitude__isnull=False,
-        longitude__isnull=False,
+    if Review.objects.filter(request=service_request).exists():
+        raise ValidationError('You have already reviewed this job.')
+
+    try:
+        rating_value = int(rating)
+    except (TypeError, ValueError):
+        raise ValidationError('Choose a rating between 1 and 5 stars.')
+
+    if rating_value < 1 or rating_value > 5:
+        raise ValidationError('Choose a rating between 1 and 5 stars.')
+
+    cleaned_comment = (comment or '').strip()
+    if len(cleaned_comment) > MAX_REVIEW_COMMENT_LENGTH:
+        raise ValidationError(
+            f'Reviews must be {MAX_REVIEW_COMMENT_LENGTH} characters or fewer.'
+        )
+
+    review = Review.objects.create(
+        request=service_request,
+        customer=customer,
+        handyman=handyman,
+        rating=rating_value,
+        comment=cleaned_comment,
     )
 
-    skill_type = (request.skill_type or '').strip().lower()
-    candidates = []
+    average = Review.objects.filter(handyman=handyman).aggregate(value=Avg('rating'))['value']
+    handyman.average_rating = (
+        Decimal(str(average)).quantize(Decimal('0.01')) if average is not None else None
+    )
+    handyman.save(update_fields=['average_rating'])
 
-    for handyman in handymen:
-        handyman_skills = [s.strip().lower() for s in (handyman.skills or '').split(',') if s.strip()]
-        if skill_type and skill_type not in handyman_skills:
-            continue
+    return review
 
-        distance = haversine_km(
-            request.latitude,
-            request.longitude,
-            handyman.latitude,
-            handyman.longitude,
-        )
-        candidates.append((distance, handyman))
-
-    if not candidates:
-        raise ValidationError('No available handymen match this request.')
-
-    candidates.sort(key=lambda item: item[0])
-    nearest_handyman = candidates[0][1]
-
-    request.assigned_handyman = nearest_handyman
-    return _transition(request, ServiceRequest.Status.ASSIGNED, nearest_handyman.user, {'HANDYMAN'})

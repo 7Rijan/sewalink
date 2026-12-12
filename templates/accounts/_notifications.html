@@ -1,0 +1,85 @@
+{% load notifications %}
+{% user_notifications as notifications %}
+<div class="hm-notif" data-notif>
+    <button
+        type="button"
+        class="hm-bell-btn"
+        aria-label="Open notifications"
+        aria-expanded="false"
+        aria-controls="hm-notif-panel"
+        data-notif-toggle
+    >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        {% if notifications %}
+            <span class="hm-bell-badge">{{ notifications|length }}</span>
+        {% endif %}
+    </button>
+
+    <div class="hm-notif-panel" id="hm-notif-panel" data-notif-panel hidden>
+        <div class="hm-notif-head">
+            <span class="hm-notif-heading">Notifications</span>
+            {% if notifications %}
+                <span class="hm-notif-pill">{{ notifications|length }} update{{ notifications|length|pluralize }}</span>
+            {% endif %}
+        </div>
+
+        {% if notifications %}
+            <ul class="hm-notif-list">
+                {% for notification in notifications %}
+                    <li>
+                        <a class="hm-notif-item" href="{{ notification.url }}">
+                            <span class="hm-notif-icon is-{{ notification.tone }}" aria-hidden="true">
+                                {% if notification.tone == 'accent' %}
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="7" width="18" height="13" rx="2"></rect>
+                                        <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                        <path d="M3 12h18"></path>
+                                    </svg>
+                                {% elif notification.tone == 'warning' %}
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                    </svg>
+                                {% elif notification.tone == 'success' %}
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M20 6 9 17l-5-5"></path>
+                                    </svg>
+                                {% elif notification.tone == 'info' %}
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <polygon points="10 8 16 12 10 16 10 8"></polygon>
+                                    </svg>
+                                {% else %}
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <polyline points="12 6 12 12 16 14"></polyline>
+                                    </svg>
+                                {% endif %}
+                            </span>
+                            <span class="hm-notif-copy">
+                                <span class="hm-notif-title">{{ notification.title }}</span>
+                                <span class="hm-notif-message">{{ notification.message }}</span>
+                            </span>
+                            <svg class="hm-notif-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="hm-notif-empty">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <p>You're all caught up.</p>
+                <span>New updates will appear here.</span>
+            </div>
+        {% endif %}
+    </div>
+</div>

@@ -3,16 +3,6 @@
 
 {% block title %}Home | SewaLink{% endblock %}
 
-{% block extra_head %}
-    {% if user.is_authenticated and user.is_handyman %}
-        <link
-            rel="stylesheet"
-            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-            crossorigin=""
-        >
-    {% endif %}
-{% endblock %}
-
 {% block content %}
 {% if user.is_authenticated and user.is_handyman %}
     {% include 'accounts/_handyman_shell_start.html' %}
@@ -36,6 +26,35 @@
                 </svg>
             </a>
         </div>
+
+        <form method="get" action="{% url 'services:home' %}#available-jobs" class="hm-filter" role="search">
+            <div class="hm-filter-row">
+                <label class="hm-filter-label" for="hm-skill-filter">Filter jobs</label>
+                <input
+                    id="hm-skill-filter"
+                    type="search"
+                    name="skill"
+                    value="{{ skill_filter }}"
+                    placeholder="Search by skill, title, or keyword"
+                    class="hm-filter-input"
+                >
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+                {% if skill_filter %}
+                    <a href="{% url 'services:home' %}#available-jobs" class="btn btn-secondary btn-sm">Clear</a>
+                {% endif %}
+            </div>
+            {% if skill_suggestions %}
+                <div class="hm-filter-pills">
+                    <span class="hm-filter-pills-label">Suggested</span>
+                    {% for skill in skill_suggestions %}
+                        <a
+                            href="{% url 'services:home' %}?skill={{ skill|urlencode }}#available-jobs"
+                            class="hm-filter-pill{% if skill|lower == skill_filter|lower %} is-active{% endif %}"
+                        >{{ skill }}</a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </form>
 
         {% if open_requests %}
             <div class="hm-job-list">
@@ -65,7 +84,7 @@
                             <span class="hm-available-badge">Available</span>
                             <span class="hm-job-price">
                                 {% if req.initial_price %}
-                                    Rs. {{ req.initial_price|floatformat:0 }}
+                                    NRs. {{ req.initial_price|floatformat:0 }}
                                 {% else %}
                                     Quote
                                 {% endif %}
@@ -104,7 +123,7 @@
                 {% for job in accepted_jobs %}
                     <a href="{% url 'services:request_detail' job.pk %}" class="hm-job-row">
                         <div class="hm-job-left">
-                            <span class="hm-accepted-time">{{ job.preferred_date|date:"M d" }}</span>
+                            <span class="hm-accepted-time">{% if job.preferred_date_to %}{{ job.preferred_date_from|date:"M d" }} to {{ job.preferred_date_to|date:"M d" }}{% else %}{{ job.preferred_date_from|date:"M d" }}{% endif %}</span>
                             <div class="hm-job-info">
                                 <h3 class="hm-job-title">{{ job.title }}</h3>
                                 <p class="hm-job-location">
@@ -119,7 +138,7 @@
                         <div class="hm-job-right">
                             <span class="hm-job-price">
                                 {% if job.initial_price %}
-                                    Rs. {{ job.initial_price|floatformat:0 }}
+                                    NRs. {{ job.initial_price|floatformat:0 }}
                                 {% else %}
                                     {{ job.get_status_display }}
                                 {% endif %}
@@ -306,7 +325,10 @@
                         </div>
                         <div class="hm-job-right">
                             <span class="badge badge-{{ req.status|lower }}">{{ req.get_status_display }}</span>
-                            <span class="ch-req-date">{{ req.preferred_date|date:"M j, Y" }}</span>
+                            {% if req.status == 'COMPLETED' and not req.review %}
+                                <span class="ch-review-chip">Review pending</span>
+                            {% endif %}
+                            <span class="ch-req-date">{% if req.preferred_date_to %}{{ req.preferred_date_from|date:"M j, Y" }} to {{ req.preferred_date_to|date:"M j, Y" }}{% else %}{{ req.preferred_date_from|date:"M j, Y" }}{% endif %}</span>
                             <svg class="hm-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="9 18 15 12 9 6"></polyline>
                             </svg>
@@ -385,7 +407,7 @@
                     <a href="{% url 'services:request_detail' req.pk %}" class="ss-request-item">
                         <div>
                             <p class="ss-request-title">{{ req.title }}</p>
-                            <p class="ss-request-meta">{{ req.location_text }} &middot; {{ req.preferred_date }}</p>
+                            <p class="ss-request-meta">{{ req.location_text }} &middot; {% if req.preferred_date_to %}{{ req.preferred_date_from|date:"M j, Y" }} to {{ req.preferred_date_to|date:"M j, Y" }}{% else %}{{ req.preferred_date_from|date:"M j, Y" }}{% endif %}</p>
                         </div>
                         <span class="badge badge-{{ req.status|lower }}">{{ req.get_status_display }}</span>
                     </a>
@@ -597,13 +619,4 @@
         </div>
     </section>
 {% endif %}
-{% endblock %}
-
-{% block extra_scripts %}
-    {% if user.is_authenticated and user.is_handyman %}
-        <script
-            src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-            crossorigin=""
-        ></script>
-    {% endif %}
 {% endblock %}
